@@ -1,24 +1,71 @@
-import logo from './logo.svg';
+import React from 'react';
+import SignUp from './SignUp';
+import SignIn from './SignIn';
+import DashboardHome from './DashboardHome';
 import './App.css';
 
 function App() {
+  // Simple path-based routing without react-router
+  const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+  if (path === '/signup') {
+    return <SignUp />;
+  }
+  if (path === '/signin') {
+    return <SignIn />;
+  }
+  if (path === '/dashboard') {
+    return <DashboardHome />;
+  }
+
+  const handleSignIn = () => {
+    window.location.href = '/signin';
+  };
+
+  const handleSignUp = () => {
+    window.location.href = '/signup';
+  };
+
   return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
-    </div>
+    <main className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+      <section
+        aria-label="Welcome Card"
+        className="w-full max-w-xl animate-fade-in"
+      >
+        <div className="rounded-2xl border border-gray-200/70 bg-white/80 backdrop-blur shadow-xl p-8 md:p-10 dark:bg-gray-800/70 dark:border-gray-700">
+          <header className="text-center mb-8">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight">
+              Welcome to the HPC Resource Dashboard
+            </h1>
+            <p className="mt-3 text-sm sm:text-base text-gray-600 dark:text-gray-300">
+              Monitor cluster usage, queue status, and job performance in one place.
+            </p>
+          </header>
+
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
+            <button
+              type="button"
+              onClick={handleSignUp}
+              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gray-800 transition-colors duration-200"
+            >
+              Sign Up
+            </button>
+            <button
+              type="button"
+              onClick={handleSignIn}
+              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60 dark:active:bg-gray-700 transition-colors duration-200"
+            >
+              Sign In
+            </button>
+          </div>
+
+          <footer className="mt-8 text-center">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Tip: You can toggle your OS theme to preview dark mode.
+            </p>
+          </footer>
+        </div>
+      </section>
+    </main>
   );
 }
 

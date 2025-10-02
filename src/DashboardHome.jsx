@@ -1,0 +1,323 @@
+import React from 'react';
+
+// Mock user and data
+const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
+const kpis = [
+  { label: 'Total jobs', value: 128 },
+  { label: 'Active jobs', value: 3 },
+  { label: 'Avg CPU efficiency', value: '58%' },
+  { label: 'Avg memory wasted', value: '72%' },
+];
+
+function CpuLineChart() {
+  // 7 days mock values
+  const values = [42, 55, 60, 50, 62, 58, 59];
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const max = 100;
+  const width = 360;
+  const height = 160;
+  const margin = { top: 16, right: 16, bottom: 32, left: 32 };
+  const innerW = width - margin.left - margin.right;
+  const innerH = height - margin.top - margin.bottom;
+
+  const stepX = innerW / (values.length - 1);
+  const x = (i) => margin.left + i * stepX;
+  const y = (v) => margin.top + (innerH - (v / max) * innerH);
+  const points = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+
+  const yTicks = [0, 20, 40, 60, 80, 100];
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
+      <defs>
+        <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#60a5fa" />
+          <stop offset="100%" stopColor="#2563eb" />
+        </linearGradient>
+      </defs>
+
+      {/* Y grid lines and ticks */}
+      {yTicks.map((t) => (
+        <g key={t}>
+          <line
+            x1={margin.left}
+            y1={y(t)}
+            x2={width - margin.right}
+            y2={y(t)}
+            stroke="currentColor"
+            className="opacity-10"
+          />
+          <text x={margin.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-current text-[10px] opacity-70">
+            {t}
+          </text>
+        </g>
+      ))}
+
+      {/* Axes */}
+      <line x1={margin.left} y1={height - margin.bottom} x2={width - margin.right} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
+      <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
+
+      {/* X labels */}
+      {labels.map((d, i) => (
+        <text key={d} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">
+          {d}
+        </text>
+      ))}
+
+      {/* Line */}
+      <polyline fill="none" stroke="url(#stroke)" strokeWidth="2.5" points={points} />
+
+      {/* Points and value labels */}
+      {values.map((v, i) => (
+        <g key={i}>
+          <circle cx={x(i)} cy={y(v)} r={2.5} fill="#2563eb" />
+          <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
+            {v}%
+          </text>
+        </g>
+      ))}
+
+      {/* Chart title */}
+      <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">
+        CPU efficiency (%)
+      </text>
+    </svg>
+  );
+}
+
+function Heatmap() {
+  // 7 days x 12 bins (2-hour bins)
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const bins = Array.from({ length: 12 });
+  // fixed seed-like deterministic values
+  function cellValue(d, b) {
+    return (d * 17 + b * 29) % 100; // 0..99
+  }
+  function level(v) {
+    if (v > 75) return 'bg-green-600';
+    if (v > 50) return 'bg-green-500';
+    if (v > 25) return 'bg-green-400';
+    return 'bg-green-300';
+  }
+  return (
+    <div className="flex gap-3">
+      <div className="flex flex-col text-xs text-gray-500 dark:text-gray-400 pr-1">
+        {days.map((d) => (
+          <div key={d} className="h-5 flex items-center">{d}</div>
+        ))}
+      </div>
+      <div className="grid grid-rows-7 grid-flow-col gap-1">
+        {days.map((_, di) =>
+          bins.map((_, bi) => (
+            <div
+              key={`${di}-${bi}`}
+              className={`w-4 h-5 rounded-sm ${level(cellValue(di, bi))} opacity-80`}
+              title={`Load: ${cellValue(di, bi)}%`}
+            />
+          )),
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProgressBar({ value, color = 'bg-blue-600' }) {
+  return (
+    <div className="w-full h-2 bg-gray-200 rounded-full dark:bg-gray-700">
+      <div className={`h-2 ${color} rounded-full`} style={{ width: `${value}%` }} />
+    </div>
+  );
+}
+
+export default function DashboardHome() {
+  const [selectedJob, setSelectedJob] = React.useState(null);
+  const handleThemeToggle = () => {
+    console.log('Theme toggle clicked');
+  };
+
+  const recentJobs = [
+    { id: '812345', name: 'ProteinSim-Alpha', project: 'bio-queue', cpu: 76, mem: 64, wall: '01:42 / 02:00', status: 'Completed' },
+    { id: '812346', name: 'CFD-Turbulence', project: 'mech-queue', cpu: 45, mem: 80, wall: '03:10 / 04:00', status: 'Failed' },
+    { id: '812347', name: 'Genome-Map', project: 'bio-queue', cpu: 88, mem: 72, wall: '00:55 / 01:30', status: 'Completed' },
+    { id: '812348', name: 'MonteCarlo-Pi', project: 'math-queue', cpu: 33, mem: 28, wall: '00:20 / 00:45', status: 'Completed' },
+  ];
+
+  function efficiencyColors(value) {
+    if (value >= 70) {
+      return { bar: 'bg-green-600', text: 'text-green-600 dark:text-green-400' };
+    }
+    if (value >= 40) {
+      return { bar: 'bg-yellow-500', text: 'text-yellow-600 dark:text-yellow-400' };
+    }
+    return { bar: 'bg-red-600', text: 'text-red-600 dark:text-red-400' };
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+      {/* Top Nav */}
+      <nav className="sticky top-0 z-10 backdrop-blur bg-white/75 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="text-base sm:text-lg font-semibold">HPC Resource Dashboard</div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-md bg-blue-600 text-white hover:bg-blue-700" onClick={() => console.log('Submit a new job')}>
+              Submit a new job
+            </button>
+            <button onClick={handleThemeToggle} className="text-sm px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Theme</button>
+            <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium" title={`${mockUser.name} (Last login: ${mockUser.lastLogin})`}>
+              {mockUser.initials}
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Welcome */}
+        <section className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-semibold">Welcome back, {mockUser.name}</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-300">Last login: {mockUser.lastLogin}</p>
+          </div>
+        </section>
+
+        {/* KPIs */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {kpis.map((k) => (
+            <div key={k.label} className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
+              <div className="text-sm text-gray-600 dark:text-gray-300">{k.label}</div>
+              <div className="mt-1 text-2xl font-semibold">{k.value}</div>
+            </div>
+          ))}
+        </section>
+
+        {/* Charts */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-medium">CPU efficiency (last 7 days)</h3>
+              <span className="text-xs text-gray-500">mock</span>
+            </div>
+            <div className="mt-3">
+              <CpuLineChart />
+            </div>
+          </div>
+          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-medium">Cluster activity heatmap</h3>
+              <span className="text-xs text-gray-500">mock</span>
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <Heatmap />
+            </div>
+          </div>
+        </section>
+
+        {/* Recent Jobs */}
+        <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-medium">Recent jobs</h3>
+            <span className="text-xs text-gray-500">last 4</span>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="text-left text-gray-600 dark:text-gray-300">
+                <tr>
+                  <th className="py-2 pr-4">Job ID</th>
+                  <th className="py-2 pr-4">Name</th>
+                  <th className="py-2 pr-4">Queue/Project</th>
+                  <th className="py-2 pr-4">CPU</th>
+                  <th className="py-2 pr-4">Memory</th>
+                  <th className="py-2 pr-4">Walltime</th>
+                  <th className="py-2 pr-4">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentJobs.map((j) => (
+                  <tr
+                    key={j.id}
+                    className="border-t border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-700/40 cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedJob(j)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') setSelectedJob(j); }}
+                  >
+                    <td className="py-2 pr-4 font-mono">{j.id}</td>
+                    <td className="py-2 pr-4">{j.name}</td>
+                    <td className="py-2 pr-4">{j.project}</td>
+                    <td className="py-2 pr-4 min-w-[140px]">
+                      {(() => {
+                        const eff = efficiencyColors(j.cpu); return (
+                          <div className="flex items-center gap-2">
+                            <ProgressBar value={j.cpu} color={eff.bar} />
+                            <span className={`w-10 text-right ${eff.text}`}>{j.cpu}%</span>
+                          </div>
+                        );
+                      })()}
+                    </td>
+                    <td className="py-2 pr-4 min-w-[120px]">
+                      <div className="flex items-center gap-2">
+                        <ProgressBar value={j.mem} color="bg-purple-600" />
+                        <span className="w-10 text-right">{j.mem}%</span>
+                      </div>
+                    </td>
+                    <td className="py-2 pr-4">{j.wall}</td>
+                    <td className="py-2 pr-4">
+                      {j.status === 'Completed' ? (
+                        <span className="inline-flex items-center px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200">Completed</span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 text-xs rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200">Failed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Footer */}
+        <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Need help getting started?</p>
+          <div className="flex gap-3">
+            <button className="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => console.log('View documentation')}>
+              View documentation
+            </button>
+          </div>
+        </section>
+      </main>
+      {selectedJob && (
+        <div className="fixed inset-0 z-20 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setSelectedJob(null)} />
+          <div className="relative z-30 w-full max-w-lg mx-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl p-6">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-lg font-semibold">Job details</h4>
+              <button onClick={() => setSelectedJob(null)} className="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Close</button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead className="text-left text-gray-600 dark:text-gray-300">
+                  <tr>
+                    <th className="py-2 pr-4">Field</th>
+                    <th className="py-2 pr-4">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Job ID</td><td className="py-2 pr-4 font-mono">{selectedJob.id}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Name</td><td className="py-2 pr-4">{selectedJob.name}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Queue/Project</td><td className="py-2 pr-4">{selectedJob.project}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">CPU</td><td className={`py-2 pr-4 ${efficiencyColors(selectedJob.cpu).text}`}>{selectedJob.cpu}%</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Memory</td><td className="py-2 pr-4">{selectedJob.mem}%</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Walltime</td><td className="py-2 pr-4">{selectedJob.wall}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Status</td><td className="py-2 pr-4">{selectedJob.status}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
