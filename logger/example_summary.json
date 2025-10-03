@@ -1,0 +1,49 @@
+{
+  "t_start": "2025-10-04T09:38:30+1000",
+  "t_end": "2025-10-04T09:38:57+1000",
+  "duration_sec": 27.26963996887207,
+  "samples": 54,
+  "interval_sec": 0.5,
+  "tree_pid": 4111390,
+  "allowed_cpus": [
+    39,
+    40,
+    41,
+    45
+  ],
+  "cpu_pct_sum_peak": 646.0000000000001,
+  "rss_bytes_peak": 620486656,
+  "rss_gb_peak": 0.5778732299804688,
+  "n_procs_peak": 11,
+  "cpu_core_seconds": 73.67000000000002,
+  "avg_cpu_percent_over_run": 270.1539150648609,
+  "cpu_core_seconds_by_cpu": [
+    18.13,
+    17.72,
+    17.94000000000001,
+    19.88
+  ],
+  "tree_avg_cpu_percent_by_cpu": [
+    66.48419275316854,
+    64.9806892215194,
+    65.78744721411167,
+    72.90158587606128
+  ],
+  "tree_percpu_pct_peak": [
+    208.00000000000017,
+    138.0,
+    108.00000000000003,
+    221.9999999999999
+  ],
+  "system_percpu_pct_peak": [
+    100.0,
+    100.0,
+    100.0,
+    100.0
+  ],
+  "notes": {
+    "cpu_pct_sum": "Sum over processes in the job tree; 400% ~ 4 full CPUs.",
+    "method": "Per-process cpu_times() deltas; per-CPU attribution via frequent cpu_num() subsamples.",
+    "system_percpu_pct": "Averaged psutil.cpu_percent(percpu=True) over subsamples, filtered to allowed_cpus."
+  }
+}
