@@ -210,9 +210,9 @@ export default function DashboardHome() {
                       <div key={notification.id} className="p-3 border-b border-gray-100 dark:border-gray-700/60 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700/40">
                         <div className="flex items-start gap-3">
                           <div className={`w-2 h-2 rounded-full mt-2 ${notification.type === 'success' ? 'bg-green-500' :
-                              notification.type === 'error' ? 'bg-red-500' :
-                                notification.type === 'warning' ? 'bg-yellow-500' :
-                                  'bg-blue-500'
+                            notification.type === 'error' ? 'bg-red-500' :
+                              notification.type === 'warning' ? 'bg-yellow-500' :
+                                'bg-blue-500'
                             }`}></div>
                           <div className="flex-1">
                             <p className="text-sm text-gray-900 dark:text-gray-100">{notification.message}</p>
