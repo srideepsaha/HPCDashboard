@@ -131,8 +131,24 @@ function ProgressBar({ value, color = 'bg-blue-600' }) {
 
 export default function DashboardHome() {
   const [selectedJob, setSelectedJob] = React.useState(null);
+  const [showNotifications, setShowNotifications] = React.useState(false);
+
   const handleThemeToggle = () => {
     console.log('Theme toggle clicked');
+  };
+
+  const mockNotifications = [
+    { id: 1, message: 'Job 812345 completed successfully', time: '2 hours ago', type: 'success' },
+    { id: 2, message: 'Job 812346 failed - insufficient memory', time: '1 day ago', type: 'error' },
+    { id: 3, message: 'New queue allocation approved', time: '1 week ago', type: 'info' },
+    { id: 4, message: 'System maintenance scheduled for tonight', time: '2 days ago', type: 'warning' },
+  ];
+
+  const handleExportJob = (format) => {
+    if (!selectedJob) return;
+    console.log(`Exporting job ${selectedJob.id} as ${format}`);
+    // TODO: Implement actual PDF/CSV export
+    alert(`Exporting job ${selectedJob.id} as ${format.toUpperCase()}`);
   };
 
   const recentJobs = [
@@ -165,9 +181,63 @@ export default function DashboardHome() {
               Submit a new job
             </button>
             <button onClick={handleThemeToggle} className="text-sm px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Theme</button>
-            <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium" title={`${mockUser.name} (Last login: ${mockUser.lastLogin})`}>
-              {mockUser.initials}
+
+            {/* Notifications Bell */}
+            <div className="relative">
+              <button
+                onClick={() => setShowNotifications(!showNotifications)}
+                className="relative p-2 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 transition-colors"
+                title="Notifications"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                </svg>
+                {mockNotifications.length > 0 && (
+                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
+                    {mockNotifications.length}
+                  </span>
+                )}
+              </button>
+
+              {/* Notifications Dropdown */}
+              {showNotifications && (
+                <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
+                  <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                    <h3 className="text-sm font-semibold">Notifications</h3>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto">
+                    {mockNotifications.map((notification) => (
+                      <div key={notification.id} className="p-3 border-b border-gray-100 dark:border-gray-700/60 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700/40">
+                        <div className="flex items-start gap-3">
+                          <div className={`w-2 h-2 rounded-full mt-2 ${notification.type === 'success' ? 'bg-green-500' :
+                              notification.type === 'error' ? 'bg-red-500' :
+                                notification.type === 'warning' ? 'bg-yellow-500' :
+                                  'bg-blue-500'
+                            }`}></div>
+                          <div className="flex-1">
+                            <p className="text-sm text-gray-900 dark:text-gray-100">{notification.message}</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{notification.time}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="p-3 border-t border-gray-200 dark:border-gray-700">
+                    <button className="w-full text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                      View all notifications
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
+
+            <button
+              onClick={() => window.location.href = '/profile'}
+              className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium hover:bg-blue-700 transition-colors"
+              title={`${mockUser.name} (Last login: ${mockUser.lastLogin})`}
+            >
+              {mockUser.initials}
+            </button>
           </div>
         </div>
       </nav>
@@ -292,7 +362,21 @@ export default function DashboardHome() {
           <div className="relative z-30 w-full max-w-lg mx-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl p-6">
             <div className="flex items-center justify-between mb-3">
               <h4 className="text-lg font-semibold">Job details</h4>
-              <button onClick={() => setSelectedJob(null)} className="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Close</button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleExportJob('pdf')}
+                  className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
+                >
+                  Export PDF
+                </button>
+                <button
+                  onClick={() => handleExportJob('csv')}
+                  className="px-3 py-1.5 text-sm rounded-md bg-green-600 text-white hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600"
+                >
+                  Export CSV
+                </button>
+                <button onClick={() => setSelectedJob(null)} className="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Close</button>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">

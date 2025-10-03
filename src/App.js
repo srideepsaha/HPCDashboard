@@ -2,6 +2,7 @@ import React from 'react';
 import SignUp from './SignUp';
 import SignIn from './SignIn';
 import DashboardHome from './DashboardHome';
+import Profile from './Profile';
 import './App.css';
 
 function App() {
@@ -15,6 +16,9 @@ function App() {
   }
   if (path === '/dashboard') {
     return <DashboardHome />;
+  }
+  if (path === '/profile') {
+    return <Profile />;
   }
 
   const handleSignIn = () => {
