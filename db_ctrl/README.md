@@ -2,7 +2,7 @@
 
 1. Make sure Docker is installed and running
 2. Run `docker-compose up --build` in the same directory of `docker-compose.yml` to start the container
-3. When it is fully load, load http://localhost:5000/ in your browser
+3. When it is fully load, load http://localhost:5000/ in your browser. I have a makeshift interface to get you started.
 
 # Advanced instruction
 

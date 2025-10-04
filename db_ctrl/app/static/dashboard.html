@@ -75,19 +75,19 @@
         <button onclick="sendRequest('GET', '/version')">Postgres Version</button>
       </div>
 
-      <h2>Search (Exact)</h2>
+      <h2>Exact Data Search</h2> (e.g. cpu_pct_sum, 0 -> cpu_pct_sum = 0)
       <form id="searchForm" style="display: flex; gap: 10px; align-items: center;">
         <label>Key: <input type="text" name="key" /></label><label>Value: <input type="text" name="value" /></label>
         <button type="submit">Search</button>
       </form>
 
-      <h2>Pattern Search</h2>
+      <h2>Pattern Data Search</h2> (e.g. t, 87973 -> t LIKE %87973%)
       <form id="psearchForm" style="display: flex; gap: 10px; align-items: center;">
         <label>Key: <input type="text" name="key" /></label><label>Pattern: <input type="text" name="value" /></label>
         <button type="submit">Pattern Search</button>
       </form>
 
-      <h2>Insert ONE Record</h2>
+      <h2>Insert ONE Record</h2> (e.g. '{"t": 1758797605.681541, "cpu_pct_sum": 0.2, "rss_bytes_sum": 13508608, "n_procs": 1}')
       <form id="insertForm">
         <label>JSON Payload:</label>
         <textarea name="json" rows="2" style="width: 95%; font-family: monospace;"></textarea>
@@ -105,7 +105,7 @@
       <form id="updateForm">
         <label>ID: <input type="number" name="item_id" /></label>
         <label>JSON Payload:</label>
-        <textarea name="json" rows="6" style="width: 95%; font-family: monospace;"></textarea>
+        <textarea name="json" rows="2" style="width: 95%; font-family: monospace;"></textarea>
         <button type="submit">Update</button>
       </form>
 
