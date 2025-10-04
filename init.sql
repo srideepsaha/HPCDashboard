@@ -1,0 +1,44 @@
+CREATE TABLE IF NOT EXISTS test (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test1 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test2 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test3 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test4 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test5 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+
+CREATE TABLE IF NOT EXISTS time_report (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS job_resource (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS pbs_final_snapshot (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS psutil_usage (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+
+
+

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>FastAPI Test Dashboard</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      display: flex;
+      flex-direction: row;
+      height: 100vh;
+    }
+    .left-panel {
+      width: 70%;
+      padding: 20px;
+      overflow-y: auto;
+      border-right: 1px solid #ccc;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: small;
+    }
+    .right-panel {
+      width: 30%;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    h2 {
+      margin-top: 20px;
+      margin-bottom: 0px;
+    }
+    form {
+      margin-bottom: 20px;
+    }
+    label {
+      display: block;
+      margin: 5px 0;
+    }
+    input[type="text"],
+    input[type="number"] {
+      width: 90%;
+      padding: 1px;
+      margin-bottom: 0px;
+    }
+    button {
+      padding: 4px 10px;
+      font-size: x-small;
+      margin-top: 5px;
+      cursor: pointer;
+    }
+    .button-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    pre {
+      background: #f4f4f4;
+      padding: 10px;
+      border: 1px solid #ccc;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="left-panel">
+      <h1>FastAPI Test Dashboard</h1>
+
+      <div class="button-row">
+        <button onclick="sendRequest('GET', '/test')">View All Records in the test table</button>
+        <button onclick="sendRequest('GET', '/stats')">Total number of records in the test table</button>
+        <button onclick="sendRequest('GET', '/version')">Postgres Version</button>
+      </div>
+
+      <h2>Search (Exact)</h2>
+      <form id="searchForm" style="display: flex; gap: 10px; align-items: center;">
+        <label>Key: <input type="text" name="key" /></label><label>Value: <input type="text" name="value" /></label>
+        <button type="submit">Search</button>
+      </form>
+
+      <h2>Pattern Search</h2>
+      <form id="psearchForm" style="display: flex; gap: 10px; align-items: center;">
+        <label>Key: <input type="text" name="key" /></label><label>Pattern: <input type="text" name="value" /></label>
+        <button type="submit">Pattern Search</button>
+      </form>
+
+      <h2>Insert ONE Record</h2>
+      <form id="insertForm">
+        <label>JSON Payload:</label>
+        <textarea name="json" rows="2" style="width: 95%; font-family: monospace;"></textarea>
+        <button type="submit">Insert</button>
+      </form>
+
+      <h2>Bulk Insert Records</h2> (e.g. paste the whole psutil_usage.txt here)
+      <form id="bulkInsertForm">
+        <label>JSON Array:</label>
+        <textarea name="json" rows="10" style="width: 95%; font-family: monospace;"></textarea>
+        <button type="submit">Bulk Insert</button>
+      </form>
+      
+      <h2>Update Record</h2>
+      <form id="updateForm">
+        <label>ID: <input type="number" name="item_id" /></label>
+        <label>JSON Payload:</label>
+        <textarea name="json" rows="6" style="width: 95%; font-family: monospace;"></textarea>
+        <button type="submit">Update</button>
+      </form>
+
+      <h2>Delete Record</h2>
+      <form id="deleteForm" style="display: flex; gap: 10px; align-items: center;">
+        <label>ID: <input type="number" name="item_id" /></label>
+        <button type="submit">Delete</button>
+      </form>
+    </div>
+
+    <div class="right-panel">
+      <h2>Response</h2>
+      <pre id="response">Responses will appear here...</pre>
+    </div>
+  </div>
+
+  <script>
+    const responseBox = document.getElementById("response");
+
+    function sendRequest(method, endpoint, body = null) {
+      fetch("http://localhost:5000" + endpoint, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : null
+      })
+      .then(res => res.json())
+      .then(data => responseBox.textContent = JSON.stringify(data, null, 2))
+      .catch(err => responseBox.textContent = "Error: " + err);
+    }
+
+    document.getElementById("searchForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const key = formData.get("key");
+      const value = formData.get("value");
+      const query = key && value ? `?${key}=${value}` : "";
+      sendRequest("GET", "/test/search" + query);
+    });
+
+    document.getElementById("psearchForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const key = formData.get("key");
+      const value = formData.get("value");
+      const query = key && value ? `?${key}=${value}` : "";
+      sendRequest("GET", "/test/psearch" + query);
+    });
+
+    document.getElementById("insertForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const jsonText = new FormData(e.target).get("json");
+      try {
+        const payload = JSON.parse(jsonText);
+        sendRequest("POST", "/test", payload);
+      } catch (err) {
+        responseBox.textContent = "Invalid JSON: " + err;
+      }
+    });
+    
+    document.getElementById("bulkInsertForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const rawText = new FormData(e.target).get("json");
+
+      try {
+        let payload;
+
+        // Try parsing directly as JSON array
+        payload = JSON.parse(rawText);
+        if (!Array.isArray(payload)) throw new Error("Not an array");
+
+      } catch (directParseError) {
+        try {
+          // Fallback: split lines and parse each line as JSON object
+          const lines = rawText.trim().split(/\r?\n/);
+          const parsedLines = lines.map(line => JSON.parse(line));
+          payload = parsedLines;
+        } catch (lineParseError) {
+          responseBox.textContent = "Invalid JSON format: " + lineParseError;
+          return;
+        }
+      }
+
+      sendRequest("POST", "/test/bulk", payload);
+    });
+
+    document.getElementById("updateForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const item_id = formData.get("item_id");
+      const jsonText = formData.get("json");
+      try {
+        const payload = JSON.parse(jsonText);
+        sendRequest("PUT", `/test/${item_id}`, payload);
+      } catch (err) {
+        responseBox.textContent = "Invalid JSON: " + err;
+      }
+    });
+
+    document.getElementById("deleteForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const item_id = new FormData(e.target).get("item_id");
+      sendRequest("DELETE", `/test/${item_id}`);
+    });
+  </script>
+</body>
+</html>
