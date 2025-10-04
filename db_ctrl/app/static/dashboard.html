@@ -76,14 +76,26 @@
       </div>
 
       <h2>Exact Data Search</h2> (e.g. cpu_pct_sum, 0 -> cpu_pct_sum = 0)
-      <form id="searchForm" style="display: flex; gap: 10px; align-items: center;">
-        <label>Key: <input type="text" name="key" /></label><label>Value: <input type="text" name="value" /></label>
+      <form id="searchForm">
+        <div id="searchFields">
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <label>Key: <input type="text" name="key" /></label>
+            <label>Value: <input type="text" name="value" /></label>
+          </div>
+        </div>
+        <button type="button" onclick="addSearchField()">+ Add Field</button>
         <button type="submit">Search</button>
       </form>
 
       <h2>Pattern Data Search</h2> (e.g. t, 87973 -> t LIKE %87973%)
-      <form id="psearchForm" style="display: flex; gap: 10px; align-items: center;">
-        <label>Key: <input type="text" name="key" /></label><label>Pattern: <input type="text" name="value" /></label>
+      <form id="psearchForm">
+        <div id="psearchFields">
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <label>Key: <input type="text" name="key" /></label>
+            <label>Pattern: <input type="text" name="value" /></label>
+          </div>
+        </div>
+        <button type="button" onclick="addPsearchField()">+ Add Field</button>
         <button type="submit">Pattern Search</button>
       </form>
 
@@ -136,23 +148,62 @@
       .catch(err => responseBox.textContent = "Error: " + err);
     }
 
+    function addSearchField() {
+      const container = document.getElementById("searchFields");
+      const div = document.createElement("div");
+      div.style.display = "flex";
+      div.style.gap = "10px";
+      div.style.alignItems = "center";
+      div.innerHTML = `
+        <label>Key: <input type="text" name="key" /></label>
+        <label>Value: <input type="text" name="value" /></label>
+      `;
+      container.appendChild(div);
+    }
+
+    function addPsearchField() {
+      const container = document.getElementById("psearchFields");
+      const div = document.createElement("div");
+      div.style.display = "flex";
+      div.style.gap = "10px";
+      div.style.alignItems = "center";
+      div.innerHTML = `
+        <label>Key: <input type="text" name="key" /></label>
+        <label>Pattern: <input type="text" name="value" /></label>
+      `;
+      container.appendChild(div);
+    }
+
     document.getElementById("searchForm").addEventListener("submit", function (e) {
       e.preventDefault();
       const formData = new FormData(e.target);
-      const key = formData.get("key");
-      const value = formData.get("value");
-      const query = key && value ? `?${key}=${value}` : "";
-      sendRequest("GET", "/test/search" + query);
+      const keys = formData.getAll("key");
+      const values = formData.getAll("value");
+
+      const validParams = keys
+        .map((k, i) => [k.trim(), values[i].trim()])
+        .filter(([k, v]) => k && v) // remove empty key/value pairs
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join("&");
+
+      sendRequest("GET", "/test/search?" + validParams);
     });
 
     document.getElementById("psearchForm").addEventListener("submit", function (e) {
       e.preventDefault();
       const formData = new FormData(e.target);
-      const key = formData.get("key");
-      const value = formData.get("value");
-      const query = key && value ? `?${key}=${value}` : "";
-      sendRequest("GET", "/test/psearch" + query);
+      const keys = formData.getAll("key");
+      const values = formData.getAll("value");
+
+      const validParams = keys
+        .map((k, i) => [k.trim(), values[i].trim()])
+        .filter(([k, v]) => k && v)
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join("&");
+
+      sendRequest("GET", "/test/psearch?" + validParams);
     });
+
 
     document.getElementById("insertForm").addEventListener("submit", function (e) {
       e.preventDefault();
