@@ -108,10 +108,21 @@ async def insert_test(request: Request):
 
 @app.post("/test/bulk")
 async def bulk_insert(request: Request):
-    payload = await request.json()
+    raw_body = await request.body()
+    payload = None
 
-    if not isinstance(payload, list):
-        return {"error": "Payload must be a list of JSON objects."}
+    try:
+        # Try parsing as a JSON array
+        payload = json.loads(raw_body)
+        if not isinstance(payload, list):
+            raise ValueError("Not a JSON array")
+    except Exception:
+        try:
+            # Fallback: parse as NDJSON
+            lines = raw_body.decode().strip().splitlines()
+            payload = [json.loads(line) for line in lines]
+        except Exception as e:
+            return {"error": f"Invalid JSON or NDJSON format: {str(e)}"}
 
     conn = get_connection()
     cur = conn.cursor()
