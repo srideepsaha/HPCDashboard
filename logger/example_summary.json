@@ -1,39 +1,42 @@
 {
-  "t_start": "2025-10-04T09:38:30+1000",
-  "t_end": "2025-10-04T09:38:57+1000",
-  "duration_sec": 27.26963996887207,
-  "samples": 54,
+  "user_id": "ss5270",
+  "job_id": "151716500.gadi-pbs",
+  "t_start": "2025-10-06T20:38:18+1100",
+  "t_end": "2025-10-06T20:38:41+1100",
+  "duration_sec": 23.04855789244175,
+  "samples": 46,
   "interval_sec": 0.5,
-  "tree_pid": 4111390,
+  "tree_pid": 2698181,
   "allowed_cpus": [
-    39,
-    40,
-    41,
-    45
+    0,
+    1,
+    3,
+    6
   ],
-  "cpu_pct_sum_peak": 646.0000000000001,
-  "rss_bytes_peak": 620486656,
-  "rss_gb_peak": 0.5778732299804688,
-  "n_procs_peak": 11,
-  "cpu_core_seconds": 73.67000000000002,
-  "avg_cpu_percent_over_run": 270.1539150648609,
+  "mode": "cpuacct",
+  "cpu_pct_sum_peak": 801.6983357110954,
+  "rss_bytes_peak": 557043712,
+  "rss_gb_peak": 0.5187873840332031,
+  "n_procs_peak": 9,
+  "cpu_core_seconds": 68.68865921500003,
+  "avg_cpu_percent_over_run": 298.0171667812888,
   "cpu_core_seconds_by_cpu": [
-    18.13,
-    17.72,
-    17.94000000000001,
-    19.88
+    17.304068091,
+    17.176504992000005,
+    17.228976673,
+    16.979109459000004
   ],
   "tree_avg_cpu_percent_by_cpu": [
-    66.48419275316854,
-    64.9806892215194,
-    65.78744721411167,
-    72.90158587606128
+    75.07657603460942,
+    74.52312232355608,
+    74.75077943444718,
+    73.66668898867601
   ],
   "tree_percpu_pct_peak": [
-    208.00000000000017,
-    138.0,
-    108.00000000000003,
-    221.9999999999999
+    99.61051954802028,
+    266.2142568725669,
+    287.82848201772833,
+    266.2706496023179
   ],
   "system_percpu_pct_peak": [
     100.0,
@@ -42,8 +45,8 @@
     100.0
   ],
   "notes": {
-    "cpu_pct_sum": "Sum over processes in the job tree; 400% ~ 4 full CPUs.",
-    "method": "Per-process cpu_times() deltas; per-CPU attribution via frequent cpu_num() subsamples.",
-    "system_percpu_pct": "Averaged psutil.cpu_percent(percpu=True) over subsamples, filtered to allowed_cpus."
+    "method": "cgroup v1 cpuacct.usage_percpu deltas (ns) \u2192 per-CPU seconds \u2192 %",
+    "cpu_pct_sum": "Sum over job cgroup; 400% ~ 4 full CPUs on this node.",
+    "system_percpu_pct": "From psutil.cpu_times(percpu=True) deltas over the tick window."
   }
 }
