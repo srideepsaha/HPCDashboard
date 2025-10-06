@@ -36,6 +36,8 @@ python3 new_psutil.py \
   --interval 0.5 \
   --outfile "$PSU_LOG" \
   --summary "$PSU_SUM" \
+  --user-id "$USER"\
+  --job-id "$PBS_JOBID"\
   2> "$PBS_O_WORKDIR/psutil_err_${PBS_JOBID}.log" &
 PSU_PID=$!
 

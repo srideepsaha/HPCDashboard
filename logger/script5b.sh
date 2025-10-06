@@ -36,8 +36,9 @@ export PSUTIL_INGEST_BASE_URL="$API_BASE"
 python3 tail_ndjson_to_http.py \
   --file "$LOG" \
   --job-id "$JOBNUM" \
+  --user-id "$USER" \
   --source-name "$LOG" \
-  --batch-size 200 \
+  --batch-size 1 \
   --poll-interval 0.5 \
   --idle-exit-seconds 600 \
   --endpoint "${API_BASE%/}/test/bulk"

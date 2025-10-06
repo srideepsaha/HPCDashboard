@@ -24,6 +24,7 @@ Example:
 p = argparse.ArgumentParser()
 p.add_argument("--file", required=True, help="Path to psutil NDJSON log")
 p.add_argument("--job-id", default=os.environ.get("PBS_JOBID","unknown"))
+p.add_argument("--user-id", default=os.environ.get("USER","unknown"))
 p.add_argument("--source-name", default="")
 p.add_argument("--batch-size", type=int, default=200)
 p.add_argument("--poll-interval", type=float, default=0.5)
@@ -134,8 +135,12 @@ def tail():
         if row_ts is None:
             row_ts = datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
 
+        user_id = getattr(args, "user_id", None) or obj.get("user_id") or "unknown"
+        job_id  = args.job_id or obj.get("job_id") or "unknown"
+
         buffer.append({
-            "job_id": args.job_id,
+            "job_id": job_id,
+            "user_id": user_id,
             "hostname": hostname,
             "source_file": args.source_name or os.path.basename(args.file),
             "row_ts": row_ts,
