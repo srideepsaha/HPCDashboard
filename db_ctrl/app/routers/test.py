@@ -4,7 +4,7 @@ from typing import Dict, List
 from fastapi import APIRouter, Request, HTTPException
 from ..storage import insert_json_rows, fetch_json_rows, update_json_row, delete_json_row
 
-router = APIRouter(prefix="/test", tags=["demo"])
+router = APIRouter(prefix="/test", tags=["test"])
 
 @router.get("")
 def list_all():

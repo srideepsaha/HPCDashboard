@@ -13,7 +13,7 @@ def _mem_insert_rows(table: str, rows: List[dict]) -> int:
         _MEMSEQ[table] += 1
     return len(rows)
 
-def _mem_select_rows(table: str, where_sql: str = "", params: List[Any] | Tuple[Any, ...] = ()) -> List[dict]:
+def _mem_select_rows(table: str, where_sql: str = "", params: List[Any] | Tuple[Any, ...] = (), order_sql: str = "") -> List[dict]:
     """
     A function to understand the patterns we use:
     - data->>%s = %s
@@ -32,6 +32,17 @@ def _mem_select_rows(table: str, where_sql: str = "", params: List[Any] | Tuple[
             elif "data->>%s = %s" in cond:
                 key = params[pi]; val = params[pi+1]; pi += 2
                 rows = [r for r in rows if str(r["data"].get(key)) == str(val)]
+            elif "(data->>'t')::double precision >=" in cond:
+                bound = float(params[pi]); pi += 1
+                rows = [r for r in rows if float(r["data"].get("t", float("-inf"))) >= bound]
+            elif "(data->>'t')::double precision <=" in cond:
+                bound = float(params[pi]); pi += 1
+                rows = [r for r in rows if float(r["data"].get("t", float("inf"))) <= bound]
+
+    if order_sql == "ORDER BY id DESC":
+        rows.sort(key=lambda r: r["id"], reverse=True)
+    elif order_sql == "ORDER BY id ASC":
+        rows.sort(key=lambda r: r["id"])
 
     return rows
 
@@ -55,9 +66,9 @@ def insert_json_rows(table: str, rows: List[dict]) -> int:
     if USE_FAKE_DB:
         return _mem_insert_rows(table, rows)
 
-def fetch_json_rows(table: str, where_sql: str = "", params: List[Any] | Tuple[Any, ...] = ()) -> List[dict]:
+def fetch_json_rows(table: str, where_sql: str = "", params: List[Any] | Tuple[Any, ...] = (), order_sql: str = "") -> List[dict]:
     if USE_FAKE_DB:
-        return _mem_select_rows(table, where_sql, params)
+        return _mem_select_rows(table, where_sql, params, order_sql)
 
 def update_json_row(table: str, row_id: int, data: dict) -> bool:
     if USE_FAKE_DB:
