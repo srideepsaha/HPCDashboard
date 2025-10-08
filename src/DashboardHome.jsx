@@ -1,46 +1,45 @@
 import React from 'react';
 
-// --- Updated: drive everything from new data samples (no separate summary object) ---
-// All CPU metrics now derived from system_percpu_pct; total efficiency uses system_cpu_efficiency.
-// The array below is exactly the "updated data" you provided.
+// --- Updated again: use latest samples with booked memory, and compute memory utilization vs booked_mem_bytes ---
+// All CPU metrics still derived from system_percpu_pct; total efficiency uses system_cpu_efficiency.
+// Dataset: latest "updated data with booked memory" you provided for job 151911718.gadi-pbs
 const updatedData = [
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914986.1607919,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":379.361,"rss_bytes_sum":316874752,"n_procs":9,"system_percpu_pct":[92.3,94.0,100.0,88.0],"tree_percpu_pct":[92.7,96.3,100.3,90.1],"system_cpu_efficiency":374.308,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914986.663939,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":75.39,"rss_bytes_sum":508731392,"n_procs":9,"system_percpu_pct":[2.1,10.0,98.0,8.3],"tree_percpu_pct":[3.4,7.9,55.2,8.9],"system_cpu_efficiency":118.456,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914987.164805,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":223.688,"rss_bytes_sum":556691456,"n_procs":9,"system_percpu_pct":[65.4,64.0,96.1,67.9],"tree_percpu_pct":[17.5,45.5,95.2,65.5],"system_cpu_efficiency":293.388,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914987.665507,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":250.058,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[54.0,96.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914988.16621,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":546.047,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[154.0,84.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914988.6668851,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":218.022,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,117.9,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914989.1681268,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":617.779,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,102.0,207.9,100.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914989.6688166,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":198.056,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,98.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914990.169483,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":614.016,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,98.0,208.0,100.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914990.6701639,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":237.834,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[33.8,103.9,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914991.170845,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":586.052,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[174.1,104.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914991.6715062,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":196.052,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,96.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914992.1721857,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":628.098,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,112.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914992.6728382,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":190.011,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,89.9,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914993.173487,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":198.063,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,98.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914993.674152,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":672.239,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,104.0,260.3,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914994.1748025,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.079,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914994.6754725,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":599.584,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,155.6,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914995.1761339,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":194.066,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,94.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914995.6768062,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":621.871,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,106.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914996.1774638,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.075,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914996.6781478,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.972,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914997.178826,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":194.065,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,94.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914997.6795073,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":621.818,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,106.0,207.9,100.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914998.1801667,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.076,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914998.6808515,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.966,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,135.9,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914999.1815145,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":192.07,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,92.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914999.6821842,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":623.864,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,108.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915000.182849,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.074,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915000.6835182,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.979,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915001.184187,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":190.064,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,90.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915001.6848679,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":627.867,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,112.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915002.185567,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":164.067,"rss_bytes_sum":557522944,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,64.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915002.6862416,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.99,"rss_bytes_sum":557522944,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915003.1869068,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":188.071,"rss_bytes_sum":557522944,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,88.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915003.6876385,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":614.938,"rss_bytes_sum":557563904,"n_procs":9,"system_percpu_pct":[98.0,100.0,39.6,100.0],"tree_percpu_pct":[228.6,118.7,168.5,99.1],"system_cpu_efficiency":337.583,"booked_walltime":"00:10:00","booked_walltime_sec":600},
-  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915004.1893194,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":18.421,"rss_bytes_sum":533078016,"n_procs":9,"system_percpu_pct":[4.0,5.9,7.7,6.0],"tree_percpu_pct":[4.0,4.0,4.7,5.7],"system_cpu_efficiency":23.575,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917223.7858222,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":309.561,"rss_bytes_sum":154927104,"n_procs":9,"system_percpu_pct":[79.2,75.5,80.8,76.9],"tree_percpu_pct":[75.6,76.2,80.2,77.6],"system_cpu_efficiency":312.369,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917224.2875326,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":202.042,"rss_bytes_sum":544788480,"n_procs":9,"system_percpu_pct":[88.2,83.3,82.0,80.0],"tree_percpu_pct":[82.7,81.9,21.7,15.7],"system_cpu_efficiency":333.569,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917224.7882771,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":401.992,"rss_bytes_sum":545099776,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,98.0],"tree_percpu_pct":[98.5,100.0,137.1,66.4],"system_cpu_efficiency":398.039,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917225.2890143,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":392.665,"rss_bytes_sum":545214464,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[98.3,100.1,64.0,130.3],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917225.7897544,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":334.53,"rss_bytes_sum":545214464,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[98.5,100.1,135.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917226.2909195,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":475.889,"rss_bytes_sum":545214464,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[100.1,100.0,67.9,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917226.792157,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":334.029,"rss_bytes_sum":545214464,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[98.0,100.0,136.0,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917227.2928758,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":476.964,"rss_bytes_sum":545214464,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.0,100.1,70.0,207.8],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917227.7936287,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":350.351,"rss_bytes_sum":545304576,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[100.4,63.5,131.9,54.6],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917228.2943664,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":425.022,"rss_bytes_sum":545304576,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.7,96.0,76.0,153.3],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917228.79511,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":278.981,"rss_bytes_sum":545304576,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.9,53.2,125.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917229.2958772,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":564.259,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.7,174.7,82.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917229.7966182,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":219.753,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,119.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917230.2973292,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":583.652,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,187.9,88.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917230.7980676,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":213.727,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,113.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917231.2988167,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":609.608,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,207.9,94.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917231.7996154,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":206.696,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[98.8,0.0,107.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917232.3003583,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":615.911,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,208.0,100.0,208.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917232.8010817,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":201.789,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,101.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917233.3018107,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":621.579,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,207.9,106.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917233.8025498,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":195.73,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,95.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917234.3032572,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":167.809,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,68.0,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917234.804026,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":649.427,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.7,207.9,133.9,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917235.304754,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":167.814,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,68.0,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917235.8054817,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":649.491,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.7,207.9,134.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917236.3061986,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":167.811,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,68.0,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917236.8069174,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":649.646,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,207.9,134.0,208.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917237.307656,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":167.729,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,68.0,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917237.8083715,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":583.515,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,207.9,68.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917238.3090854,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":233.768,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,134.0,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917238.809828,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":583.593,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,207.9,68.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917239.3105671,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":233.643,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.7,0.0,133.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917239.8113012,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":589.408,"rss_bytes_sum":545341440,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.6,207.9,74.0,207.9],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917240.3120136,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":227.78,"rss_bytes_sum":545349632,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[99.8,0.0,127.9,0.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917240.813692,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":538.918,"rss_bytes_sum":545374208,"n_procs":9,"system_percpu_pct":[100.0,45.1,27.5,32.0],"tree_percpu_pct":[99.1,199.6,52.6,187.7],"system_cpu_efficiency":204.549,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296},
+  {"user_id":"ss5270","job_id":"151911718.gadi-pbs","t":1759917241.3154247,"allowed_cpus":[0,1,2,3],"cpu_pct_sum":56.486,"rss_bytes_sum":545374208,"n_procs":9,"system_percpu_pct":[16.0,14.3,10.2,12.0],"tree_percpu_pct":[16.0,15.3,12.9,12.3],"system_cpu_efficiency":52.49,"booked_walltime":"00:10:00","booked_walltime_sec":600,"booked_mem":"4294967296b","booked_mem_bytes":4294967296}
 ];
 
 // Convert bytes → human readable
@@ -86,6 +85,8 @@ const avgEffPctOfHW = (avgEfficiency / (hardwareCeiling || 1)) * 100;
 const peakEfficiency = Math.max(...systemEffSeries);
 const clampedPeakEfficiency = Math.min(peakEfficiency, hardwareCeiling);
 const peakRSS = Math.max(...memSeries);
+const bookedMemBytes = updatedData[0]?.booked_mem_bytes || null;
+const memUtilPct = bookedMemBytes ? Math.max(0, Math.min(100, (peakRSS / bookedMemBytes) * 100)) : null;
 
 // Approximate integration to core-seconds using piecewise linear over timestamps
 let coreSeconds = 0;
@@ -172,28 +173,38 @@ export default function DashboardHome() {
   const [showNotifications, setShowNotifications] = React.useState(false);
 
   // KPIs sourced from updatedData (system_* fields)
+// Build KPIs, conditionally adding booked-mem rows without nulls
   const kpis = [
-    { label: 'Job ID', value: jobId },
-    { label: 'Avg efficiency (sum)', value: `${avgEfficiency.toFixed(1)}%` },
-    { label: 'Avg efficiency of HW', value: `${avgEffPctOfHW.toFixed(1)}%` },
-    { label: 'Peak efficiency (clamped)', value: `${clampedPeakEfficiency.toFixed(1)}% / ${hardwareCeiling}%` },
-    { label: 'Peak RSS', value: bytesToHuman(peakRSS) },
-    { label: 'Peak processes', value: nProcsPeak },
-    { label: 'Duration', value: `${durationSec.toFixed(2)}s` },
-    { label: 'CPUs used', value: allowedCpus.join(', ') || '—' },
+    { label: "Job ID", value: jobId },
+    { label: "Avg efficiency (sum)", value: `${avgEfficiency.toFixed(1)}%` },
+    { label: "Avg efficiency of HW", value: `${avgEffPctOfHW.toFixed(1)}%` },
+    { label: "Peak efficiency (clamped)", value: `${clampedPeakEfficiency.toFixed(1)}% / ${hardwareCeiling}%` },
+    { label: "Peak RSS", value: bytesToHuman(peakRSS) },
+    ...(bookedMemBytes
+      ? [
+          { label: "Booked memory", value: bytesToHuman(bookedMemBytes) },
+          {
+            label: "Mem util (peak/booked)",
+            value: memUtilPct != null ? `${memUtilPct.toFixed(1)}%` : "N/A",
+          },
+        ]
+      : []),
+    { label: "Peak processes", value: nProcsPeak },
+    { label: "Duration", value: `${durationSec.toFixed(2)}s` },
+    { label: "CPUs used", value: allowedCpus.join(", ") || "—" },
   ];
 
-  // Memory MB
+  // Memory MB series for chart
   const memMB = memSeries.map((b) => b / (1024 * 1024));
 
   // Recent jobs (this run + two mocks), CPU column reflects avgEffPctOfHW
   const recentJobs = [
     {
       id: jobId,
-      name: 'Real run (system \u2191)',
+      name: 'Real run (system ↑)',
       project: 'gadi-pbs',
       cpu: Math.round(avgEffPctOfHW),
-      mem: Math.round((peakRSS / (1024 ** 3)) / 0.52 * 100), // scale vs ~0.52 GB
+      mem: bookedMemBytes ? Math.round(memUtilPct) : Math.round((peakRSS / (1024 ** 3)) / 0.52 * 100), // prefer booked memory
       wall: `${durationSec.toFixed(0)}s / ${updatedData[0]?.booked_walltime || '—'}`,
       status: 'Completed',
     },
@@ -322,7 +333,7 @@ export default function DashboardHome() {
           <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-medium">Resident memory over run (MB)</h3>
-              <span className="text-xs text-gray-500">peak {bytesToHuman(peakRSS)}</span>
+              <span className="text-xs text-gray-500">peak {bytesToHuman(peakRSS)}{bookedMemBytes ? ` • booked ${bytesToHuman(bookedMemBytes)}` : ''}</span>
             </div>
             <div className="mt-3">
               <PolylineSpark values={memMB} title={`RSS timeline (${timelineLabels[0]} → ${timelineLabels.at(-1)})`} />
@@ -392,7 +403,7 @@ export default function DashboardHome() {
                     <td className="py-2 pr-4 min-w-[120px]">
                       <div className="flex items-center gap-2">
                         <ProgressBar value={j.mem} color="bg-purple-600" />
-                        <span className="w-10 text-right">{j.mem}%</span>
+                        <span className="w-14 text-right">{j.mem}%</span>
                       </div>
                     </td>
                     <td className="py-2 pr-4">{j.wall}</td>
@@ -444,6 +455,8 @@ export default function DashboardHome() {
                   <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Queue/Project</td><td className="py-2 pr-4">{selectedJob.project}</td></tr>
                   <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Avg HW efficiency</td><td className={`py-2 pr-4 ${efficiencyColors(selectedJob.cpu).text}`}>{selectedJob.cpu}%</td></tr>
                   <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Peak RSS</td><td className="py-2 pr-4">{bytesToHuman(peakRSS)}</td></tr>
+                  {bookedMemBytes && <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Booked memory</td><td className="py-2 pr-4">{bytesToHuman(bookedMemBytes)}</td></tr>}
+                  {bookedMemBytes && <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Mem util (peak/booked)</td><td className="py-2 pr-4">{memUtilPct.toFixed(1)}%</td></tr>}
                   <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Walltime</td><td className="py-2 pr-4">{selectedJob.wall}</td></tr>
                   <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Status</td><td className="py-2 pr-4">{selectedJob.status}</td></tr>
                   <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Core-seconds (approx)</td><td className="py-2 pr-4">{coreSeconds.toFixed(2)}</td></tr>
