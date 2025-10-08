@@ -1,26 +1,47 @@
 import React from 'react';
 
-// --- Real job metrics wired from user's data ---
-// Sampling window: 2025-10-06T20:38:18+1100 → 20:38:41+1100 (~23.05s, 46 samples @ 0.5s)
-const realJobSummary = {
-  user_id: 'ss5270',
-  job_id: '151716500.gadi-pbs',
-  duration_sec: 23.04855789244175,
-  samples: 46,
-  interval_sec: 0.5,
-  tree_pid: 2698181,
-  allowed_cpus: [0, 1, 3, 6],
-  mode: 'cpuacct',
-  cpu_pct_sum_peak: 801.6983357110954, // raw peak (can exceed HW ceiling due to measurement overlap)
-  rss_bytes_peak: 557043712,
-  n_procs_peak: 9,
-  cpu_core_seconds: 68.68865921500003,
-  avg_cpu_percent_over_run: 298.0171667812888, // ~74.5% of 4 cores
-  cpu_core_seconds_by_cpu: [17.304068091, 17.176504992000005, 17.228976673, 16.979109459000004],
-  tree_avg_cpu_percent_by_cpu: [75.07657603460942, 74.52312232355608, 74.75077943444718, 73.66668898867601],
-  tree_percpu_pct_peak: [99.61051954802028, 266.2142568725669, 287.82848201772833, 266.2706496023179],
-  system_percpu_pct_peak: [100.0, 100.0, 100.0, 100.0],
-};
+// --- Updated: drive everything from new data samples (no separate summary object) ---
+// All CPU metrics now derived from system_percpu_pct; total efficiency uses system_cpu_efficiency.
+// The array below is exactly the "updated data" you provided.
+const updatedData = [
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914986.1607919,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":379.361,"rss_bytes_sum":316874752,"n_procs":9,"system_percpu_pct":[92.3,94.0,100.0,88.0],"tree_percpu_pct":[92.7,96.3,100.3,90.1],"system_cpu_efficiency":374.308,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914986.663939,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":75.39,"rss_bytes_sum":508731392,"n_procs":9,"system_percpu_pct":[2.1,10.0,98.0,8.3],"tree_percpu_pct":[3.4,7.9,55.2,8.9],"system_cpu_efficiency":118.456,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914987.164805,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":223.688,"rss_bytes_sum":556691456,"n_procs":9,"system_percpu_pct":[65.4,64.0,96.1,67.9],"tree_percpu_pct":[17.5,45.5,95.2,65.5],"system_cpu_efficiency":293.388,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914987.665507,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":250.058,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[54.0,96.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914988.16621,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":546.047,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[154.0,84.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914988.6668851,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":218.022,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,117.9,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914989.1681268,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":617.779,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,102.0,207.9,100.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914989.6688166,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":198.056,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,98.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914990.169483,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":614.016,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,98.0,208.0,100.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914990.6701639,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":237.834,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[33.8,103.9,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914991.170845,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":586.052,"rss_bytes_sum":557412352,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[174.1,104.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914991.6715062,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":196.052,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,96.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914992.1721857,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":628.098,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,112.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914992.6728382,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":190.011,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,89.9,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914993.173487,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":198.063,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,98.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914993.674152,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":672.239,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,104.0,260.3,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914994.1748025,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.079,"rss_bytes_sum":557514752,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914994.6754725,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":599.584,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,155.6,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914995.1761339,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":194.066,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,94.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914995.6768062,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":621.871,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,106.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914996.1774638,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.075,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914996.6781478,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.972,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914997.178826,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":194.065,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,94.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914997.6795073,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":621.818,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,106.0,207.9,100.0],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914998.1801667,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.076,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914998.6808515,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.966,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,135.9,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914999.1815145,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":192.07,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,92.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759914999.6821842,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":623.864,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,108.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915000.182849,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":166.074,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,66.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915000.6835182,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.979,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915001.184187,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":190.064,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,90.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915001.6848679,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":627.867,"rss_bytes_sum":557518848,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[207.9,112.0,207.9,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915002.185567,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":164.067,"rss_bytes_sum":557522944,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,64.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915002.6862416,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":651.99,"rss_bytes_sum":557522944,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[208.0,136.0,208.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915003.1869068,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":188.071,"rss_bytes_sum":557522944,"n_procs":9,"system_percpu_pct":[100.0,100.0,100.0,100.0],"tree_percpu_pct":[0.0,88.0,0.0,100.1],"system_cpu_efficiency":400.0,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915003.6876385,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":614.938,"rss_bytes_sum":557563904,"n_procs":9,"system_percpu_pct":[98.0,100.0,39.6,100.0],"tree_percpu_pct":[228.6,118.7,168.5,99.1],"system_cpu_efficiency":337.583,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+  {"user_id":"ss5270","job_id":"151910054.gadi-pbs","t":1759915004.1893194,"allowed_cpus":[33,34,35,39],"cpu_pct_sum":18.421,"rss_bytes_sum":533078016,"n_procs":9,"system_percpu_pct":[4.0,5.9,7.7,6.0],"tree_percpu_pct":[4.0,4.0,4.7,5.7],"system_cpu_efficiency":23.575,"booked_walltime":"00:10:00","booked_walltime_sec":600},
+];
 
 // Convert bytes → human readable
 function bytesToHuman(b) {
@@ -30,66 +51,55 @@ function bytesToHuman(b) {
   return `${(b / 1024 ** 3).toFixed(3)} GB`;
 }
 
-// Real per-sample timeline captured (subset is fine; keeping full 46 entries for accuracy)
-// Each entry aligns with a 0.5s tick. We'll keep key fields for plotting and tooltips.
-const realSamples = [
-  { t: 1759743498.5548162, cpu_pct_sum: 270.044, rss_bytes: 147709952, n_procs: 9, system:[69.2,68.0,74.0,65.3], tree:[63.6,67.7,72.7,66.0] },
-  { t: 1759743499.0564768, cpu_pct_sum: 293.391, rss_bytes: 556298240, n_procs: 9, system:[80.0,76.0,77.6,75.0], tree:[74.5,71.5,76.7,70.7] },
-  { t: 1759743499.5572226, cpu_pct_sum: 222.467, rss_bytes: 556646400, n_procs: 9, system:[100,100,100,100], tree:[97.1,25.2,100.1,0.0] },
-  { t: 1759743500.0579343, cpu_pct_sum: 198.873, rss_bytes: 556748800, n_procs: 9, system:[100,100,100,100], tree:[98.8,0.0,100.1,0.0] },
-  { t: 1759743500.5586724, cpu_pct_sum: 589.501, rss_bytes: 556875776, n_procs: 9, system:[100,100,100,100], tree:[99.0,182.5,100.1,207.9] },
-  { t: 1759743501.0594032, cpu_pct_sum: 199.722, rss_bytes: 556875776, n_procs: 9, system:[100,100,100,100], tree:[99.6,0.0,100.1,0.0] },
-  { t: 1759743501.5601163, cpu_pct_sum: 614.188, rss_bytes: 556875776, n_procs: 9, system:[100,100,100,100], tree:[98.2,207.9,100.1,208.0] },
-  { t: 1759743502.0608678, cpu_pct_sum: 192.56, rss_bytes: 556875776, n_procs: 9, system:[100,100,100,100], tree:[92.5,0.0,100.1,0.0] },
-  { t: 1759743502.561599, cpu_pct_sum: 731.426, rss_bytes: 556908544, n_procs: 9, system:[100,100,100,100], tree:[98.8,266.2,100.1,266.3] },
-  { t: 1759743503.0623083, cpu_pct_sum: 199.558, rss_bytes: 556908544, n_procs: 9, system:[100,100,100,100], tree:[99.5,0.0,100.1,0.0] },
-  { t: 1759743503.56303, cpu_pct_sum: 496.187, rss_bytes: 556908544, n_procs: 9, system:[100,100,100,100], tree:[97.0,149.6,100.1,149.6] },
-  { t: 1759743504.0641856, cpu_pct_sum: 198.436, rss_bytes: 556908544, n_procs: 9, system:[100,100,100,100], tree:[98.5,0.0,100.0,0.0] },
-  { t: 1759743504.5649285, cpu_pct_sum: 613.267, rss_bytes: 556908544, n_procs: 9, system:[100,100,100,100], tree:[97.2,208.0,100.1,208.0] },
-  { t: 1759743505.065717, cpu_pct_sum: 183.101, rss_bytes: 556908544, n_procs: 9, system:[100,100,100,100], tree:[99.1,0.0,84.0,0.0] },
-  { t: 1759743505.5665295, cpu_pct_sum: 571.027, rss_bytes: 556916736, n_procs: 9, system:[100,100,100,100], tree:[97.3,207.8,58.0,207.9] },
-  { t: 1759743506.067299, cpu_pct_sum: 240.947, rss_bytes: 556916736, n_procs: 9, system:[100,100,100,100], tree:[99.0,0.0,141.9,0.0] },
-  { t: 1759743506.5680718, cpu_pct_sum: 580.782, rss_bytes: 556916736, n_procs: 9, system:[100,100,100,100], tree:[99.0,207.9,66.0,207.9] },
-  { t: 1759743507.0688746, cpu_pct_sum: 98.746, rss_bytes: 556916736, n_procs: 9, system:[100,100,100,100], tree:[98.7,0.0,0.0,0.0] },
-  { t: 1759743507.569691, cpu_pct_sum: 722.635, rss_bytes: 556916736, n_procs: 9, system:[100,100,100,100], tree:[99.0,207.9,207.9,207.9] },
-  { t: 1759743508.0704987, cpu_pct_sum: 223.184, rss_bytes: 556916736, n_procs: 9, system:[100,100,100,100], tree:[99.3,0.0,123.9,0.0] },
-  { t: 1759743508.571292, cpu_pct_sum: 597.884, rss_bytes: 556916736, n_procs: 9, system:[100,100,100,100], tree:[98.2,207.9,84.0,207.9] },
-  { t: 1759743509.0720944, cpu_pct_sum: 99.141, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[99.1,0.0,0.0,0.0] },
-  { t: 1759743509.5729156, cpu_pct_sum: 721.97, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[98.3,207.9,207.9,207.9] },
-  { t: 1759743510.0737255, cpu_pct_sum: 208.747, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[98.8,0.0,109.9,0.0] },
-  { t: 1759743510.5746078, cpu_pct_sum: 609.169, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[95.5,207.9,98.0,207.9] },
-  { t: 1759743511.0754194, cpu_pct_sum: 98.899, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[98.9,0.0,0.0,0.0] },
-  { t: 1759743511.5761127, cpu_pct_sum: 722.534, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[98.8,207.9,207.9,208.0] },
-  { t: 1759743512.076799, cpu_pct_sum: 195.26, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[99.3,0.0,96.0,0.0] },
-  { t: 1759743512.5774791, cpu_pct_sum: 626.708, rss_bytes: 556920832, n_procs: 9, system:[100,100,100,100], tree:[98.9,207.9,112.0,207.9] },
-  { t: 1759743513.078177, cpu_pct_sum: 99.238, rss_bytes: 556924928, n_procs: 9, system:[100,100,100,100], tree:[99.2,0.0,0.0,0.0] },
-  { t: 1759743513.5788972, cpu_pct_sum: 99.137, rss_bytes: 556924928, n_procs: 9, system:[100,100,100,100], tree:[99.1,0.0,0.0,0.0] },
-  { t: 1759743514.0797002, cpu_pct_sum: 801.698, rss_bytes: 556924928, n_procs: 9, system:[100,100,100,100], tree:[98.1,207.9,287.8,207.9] },
-  { t: 1759743514.580507, cpu_pct_sum: 99.109, rss_bytes: 556929024, n_procs: 9, system:[100,100,100,100], tree:[99.1,0.0,0.0,0.0] },
-  { t: 1759743515.081265, cpu_pct_sum: 642.442, rss_bytes: 556929024, n_procs: 9, system:[100,100,100,100], tree:[98.7,207.9,128.0,207.9] },
-  { t: 1759743515.5829394, cpu_pct_sum: 519.171, rss_bytes: 557043712, n_procs: 9, system:[100,42.0,79.6,36.7], tree:[98.0,128.3,167.5,125.4] },
-  { t: 1759743516.083882, cpu_pct_sum: 120.677, rss_bytes: 557043712, n_procs: 9, system:[90.4,14.6,20.8,17.6], tree:[75.8,18.2,13.2,13.4] },
-  { t: 1759743516.5855384, cpu_pct_sum: 2.541, rss_bytes: 18264064, n_procs: 3, system:[4.2,4.0,0.0,0.0], tree:[0.0,2.5,0.0,0.0] },
-  { t: 1759743517.087231, cpu_pct_sum: 3.043, rss_bytes: 18264064, n_procs: 3, system:[6.1,2.0,2.0,0.0], tree:[0.0,3.0,0.0,0.0] },
-  { t: 1759743517.5889032, cpu_pct_sum: 2.999, rss_bytes: 18264064, n_procs: 3, system:[0.0,2.0,0.0,0.0], tree:[0.0,3.0,0.0,0.0] },
-  { t: 1759743518.0905557, cpu_pct_sum: 3.012, rss_bytes: 18264064, n_procs: 3, system:[0.0,5.8,0.0,0.0], tree:[0.0,3.0,0.0,0.0] },
-  { t: 1759743518.592229, cpu_pct_sum: 2.981, rss_bytes: 18264064, n_procs: 3, system:[8.0,4.0,0.0,0.0], tree:[0.0,3.0,0.0,0.0] },
-  { t: 1759743519.0939271, cpu_pct_sum: 3.055, rss_bytes: 18264064, n_procs: 3, system:[0.0,3.9,0.0,0.0], tree:[0.0,3.1,0.0,0.0] },
-  { t: 1759743519.5956285, cpu_pct_sum: 3.002, rss_bytes: 18264064, n_procs: 3, system:[4.2,4.0,0.0,0.0], tree:[0.0,3.0,0.0,0.0] },
-  { t: 1759743520.0973403, cpu_pct_sum: 3.027, rss_bytes: 18264064, n_procs: 3, system:[10.2,2.0,0.0,0.0], tree:[0.0,3.0,0.0,0.0] },
-  { t: 1759743520.5990467, cpu_pct_sum: 3.1, rss_bytes: 18264064, n_procs: 3, system:[8.2,2.0,0.0,0.0], tree:[0.0,3.1,0.0,0.0] },
-  { t: 1759743521.1007376, cpu_pct_sum: 3.183, rss_bytes: 18264064, n_procs: 3, system:[10.2,3.9,0.0,3.9], tree:[0.0,3.1,0.0,0.0] },
-];
+// --- Derived series & KPIs from updatedData ---
+const allowedCpus = updatedData[0]?.allowed_cpus ?? [];
+const jobId = updatedData[0]?.job_id ?? '—';
+const userId = updatedData[0]?.user_id ?? '—';
+const hardwareCeiling = allowedCpus.length * 100; // e.g., 4 CPUs → 400%
+const samples = updatedData.length;
+const t0 = updatedData[0]?.t ?? 0;
+const tN = updatedData[updatedData.length - 1]?.t ?? t0;
+const durationSec = Math.max(0, tN - t0);
 
-// Compute derived arrays for plotting and KPIs
-const hardwareCeiling = realJobSummary.allowed_cpus.length * 100; // 4 CPUs → 400%
-const cpuSeries = realSamples.map(s => s.cpu_pct_sum);
-const cpuSeriesClamped = cpuSeries.map(v => Math.min(v, hardwareCeiling));
-const memSeries = realSamples.map(s => s.rss_bytes);
-const t0 = realSamples[0]?.t ?? 0;
-const timelineLabels = realSamples.map((s,i) => `${((s.t - t0)).toFixed(1)}s`);
+// Series
+const systemEffSeries = updatedData.map((s) =>
+  typeof s.system_cpu_efficiency === 'number' ? s.system_cpu_efficiency : (s.system_percpu_pct || []).reduce((a, b) => a + b, 0)
+);
+const systemEffSeriesClamped = systemEffSeries.map((v) => Math.min(v, hardwareCeiling));
+const memSeries = updatedData.map((s) => s.rss_bytes_sum || 0);
+const timelineLabels = updatedData.map((s, i) => `${((s.t - t0)).toFixed(1)}s`);
+const nProcsPeak = Math.max(...updatedData.map((s) => s.n_procs ?? 0));
 
-// --- UI helpers ---
+// Per-CPU averages (system_percpu_pct)
+const k = allowedCpus.length;
+const sumPerCpu = Array(k).fill(0);
+updatedData.forEach((s) => {
+  (s.system_percpu_pct || []).forEach((v, i) => {
+    if (i < k) sumPerCpu[i] += v;
+  });
+});
+const avgPerCpu = sumPerCpu.map((sum) => (samples ? sum / samples : 0));
+
+// Aggregates
+const avgEfficiency = systemEffSeries.reduce((a, b) => a + b, 0) / (samples || 1);
+const avgEffPctOfHW = (avgEfficiency / (hardwareCeiling || 1)) * 100;
+const peakEfficiency = Math.max(...systemEffSeries);
+const clampedPeakEfficiency = Math.min(peakEfficiency, hardwareCeiling);
+const peakRSS = Math.max(...memSeries);
+
+// Approximate integration to core-seconds using piecewise linear over timestamps
+let coreSeconds = 0;
+for (let i = 1; i < updatedData.length; i++) {
+  const dt = updatedData[i].t - updatedData[i - 1].t; // seconds
+  if (dt > 0) {
+    const effPrev = systemEffSeries[i - 1];
+    const effCurr = systemEffSeries[i];
+    const effAvg = (effPrev + effCurr) / 2; // percent of all cores
+    coreSeconds += (effAvg / 100) * dt; // summed core-seconds over window
+  }
+}
+
+// --- UI helpers (unchanged visuals) ---
 function Badge({ children, color = 'green' }) {
   const map = {
     green: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200',
@@ -101,38 +111,36 @@ function Badge({ children, color = 'green' }) {
   return <span className={`inline-flex items-center px-2 py-0.5 text-xs rounded-full ${map[color]}`}>{children}</span>;
 }
 
-function sparkScale(values, w, h, pad=0) {
+function sparkScale(values, w, h, pad = 0) {
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const dx = (w - pad*2) / Math.max(1, values.length - 1);
+  const dx = (w - pad * 2) / Math.max(1, values.length - 1);
   const scaleX = (i) => pad + i * dx;
-  const normY = (v) => max === min ? 0.5 : (v - min) / (max - min);
-  const scaleY = (v) => pad + (h - pad*2) * (1 - normY(v));
+  const normY = (v) => (max === min ? 0.5 : (v - min) / (max - min));
+  const scaleY = (v) => pad + (h - pad * 2) * (1 - normY(v));
   return { scaleX, scaleY, min, max };
 }
 
-function PolylineSpark({ values, width=420, height=120, pad=10, labels, title, showMaxLine, maxLine }) {
+function PolylineSpark({ values, width = 420, height = 120, pad = 10, labels, title, showMaxLine, maxLine }) {
   const { scaleX, scaleY } = sparkScale(values, width, height, pad);
-  const pts = values.map((v,i) => `${scaleX(i)},${scaleY(v)}`).join(' ');
+  const pts = values.map((v, i) => `${scaleX(i)},${scaleY(v)}`).join(' ');
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-28">
-      {/* optional max guide */}
       {showMaxLine && (
         <line x1={0} x2={width} y1={scaleY(maxLine)} y2={scaleY(maxLine)} strokeDasharray="4 3" className="stroke-current opacity-30" />
       )}
-      {/* polyline */}
       <polyline fill="none" stroke="currentColor" strokeWidth="2.5" points={pts} className="text-blue-600" />
-      {/* points */}
-      {values.map((v,i) => (
+      {values.map((v, i) => (
         <circle key={i} cx={scaleX(i)} cy={scaleY(v)} r={2} className="fill-blue-600" />
       ))}
-      {/* title */}
-      {title && <text x={width/2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">{title}</text>}
+      {title && (
+        <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">{title}</text>
+      )}
     </svg>
   );
 }
 
-function BarRow({ label, value, max=100 }) {
+function BarRow({ label, value, max = 100 }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
     <div className="grid grid-cols-6 items-center gap-3 text-sm">
@@ -145,7 +153,6 @@ function BarRow({ label, value, max=100 }) {
   );
 }
 
-// ProgressBar from original
 function ProgressBar({ value, color = 'bg-blue-600' }) {
   return (
     <div className="w-full h-2 bg-gray-200 rounded-full dark:bg-gray-700">
@@ -164,53 +171,40 @@ export default function DashboardHome() {
   const [selectedJob, setSelectedJob] = React.useState(null);
   const [showNotifications, setShowNotifications] = React.useState(false);
 
-  // Derived KPIs from real data
-  const avgPct = realJobSummary.avg_cpu_percent_over_run; // 298% total
-  const avgEffPctOfHW = (avgPct / hardwareCeiling) * 100; // ~74.5%
-  const peakPct = realJobSummary.cpu_pct_sum_peak; // may exceed 400 due to measurement overlap
-  const clampedPeakPct = Math.min(peakPct, hardwareCeiling);
-  const peakRSS = realJobSummary.rss_bytes_peak;
-
+  // KPIs sourced from updatedData (system_* fields)
   const kpis = [
-    { label: 'Job ID', value: realJobSummary.job_id },
-    { label: 'Avg CPU (sum)', value: `${avgPct.toFixed(1)}%` },
+    { label: 'Job ID', value: jobId },
+    { label: 'Avg efficiency (sum)', value: `${avgEfficiency.toFixed(1)}%` },
     { label: 'Avg efficiency of HW', value: `${avgEffPctOfHW.toFixed(1)}%` },
-    { label: 'Peak CPU (clamped)', value: `${clampedPeakPct.toFixed(1)}% / ${hardwareCeiling}%` },
+    { label: 'Peak efficiency (clamped)', value: `${clampedPeakEfficiency.toFixed(1)}% / ${hardwareCeiling}%` },
     { label: 'Peak RSS', value: bytesToHuman(peakRSS) },
-    { label: 'Peak processes', value: realJobSummary.n_procs_peak },
-    { label: 'Duration', value: `${realJobSummary.duration_sec.toFixed(2)}s` },
-    { label: 'CPUs used', value: realJobSummary.allowed_cpus.join(', ') },
+    { label: 'Peak processes', value: nProcsPeak },
+    { label: 'Duration', value: `${durationSec.toFixed(2)}s` },
+    { label: 'CPUs used', value: allowedCpus.join(', ') || '—' },
   ];
 
-  // Recent jobs now includes the real job first, followed by a couple of mock rows for contrast
+  // Memory MB
+  const memMB = memSeries.map((b) => b / (1024 * 1024));
+
+  // Recent jobs (this run + two mocks), CPU column reflects avgEffPctOfHW
   const recentJobs = [
     {
-      id: realJobSummary.job_id,
-      name: 'Real run (cpuacct)',
+      id: jobId,
+      name: 'Real run (system \u2191)',
       project: 'gadi-pbs',
       cpu: Math.round(avgEffPctOfHW),
-      mem: Math.round((peakRSS / (1024 ** 3)) / 0.5188 * 100), // relative to ~0.52 GB peak≈100%
-      wall: `${realJobSummary.duration_sec.toFixed(0)}s / —`,
+      mem: Math.round((peakRSS / (1024 ** 3)) / 0.52 * 100), // scale vs ~0.52 GB
+      wall: `${durationSec.toFixed(0)}s / ${updatedData[0]?.booked_walltime || '—'}`,
       status: 'Completed',
     },
     { id: '812346', name: 'CFD-Turbulence', project: 'mech-queue', cpu: 45, mem: 80, wall: '03:10 / 04:00', status: 'Failed' },
     { id: '812347', name: 'Genome-Map', project: 'bio-queue', cpu: 88, mem: 72, wall: '00:55 / 01:30', status: 'Completed' },
   ];
 
-  const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
-
-  const handleExportJob = (format) => {
-    const j = selectedJob || recentJobs[0];
-    alert(`Exporting job ${j.id} as ${format.toUpperCase()} (demo)`);
-  };
-
   const mockNotifications = [
-    { id: 1, message: `Job ${realJobSummary.job_id} metrics captured`, time: 'just now', type: 'success' },
+    { id: 1, message: `Job ${jobId} metrics captured (system-based)`, time: 'just now', type: 'success' },
     { id: 4, message: 'System maintenance scheduled for tonight', time: '2 days ago', type: 'warning' },
   ];
-
-  // Memory polyline uses MB
-  const memMB = memSeries.map(b => b / (1024 * 1024));
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -219,7 +213,7 @@ export default function DashboardHome() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="text-base sm:text-lg font-semibold">HPC Resource Dashboard</div>
-            <Badge color="blue">live: {realJobSummary.job_id}</Badge>
+            <Badge color="blue">live: {jobId}</Badge>
           </div>
           <div className="flex items-center gap-3">
             <button className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-md bg-blue-600 text-white hover:bg-blue-700" onClick={() => console.log('Submit a new job')}>
@@ -274,9 +268,9 @@ export default function DashboardHome() {
             <button
               onClick={() => (window.location.href = '/profile')}
               className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium hover:bg-blue-700 transition-colors"
-              title={`${'Sam Green'} (Last login: ${'Oct 1, 2025'})`}
+              title={`Sam Green (Last login: Oct 1, 2025)`}
             >
-              {'SG'}
+              SG
             </button>
           </div>
         </div>
@@ -286,15 +280,15 @@ export default function DashboardHome() {
         {/* Welcome */}
         <section className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl sm:text-2xl font-semibold">Job metrics wired</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-300">{realJobSummary.user_id} • {realJobSummary.job_id}</p>
+            <h2 className="text-xl sm:text-2xl font-semibold">Job metrics wired (system)</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-300">{userId} • {jobId}</p>
           </div>
           <Badge color={avgEffPctOfHW >= 70 ? 'green' : avgEffPctOfHW >= 40 ? 'yellow' : 'red'}>
             Avg HW efficiency: {avgEffPctOfHW.toFixed(1)}%
           </Badge>
         </section>
 
-        {/* KPIs (real) */}
+        {/* KPIs */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {kpis.map((k) => (
             <div key={k.label} className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
@@ -304,23 +298,23 @@ export default function DashboardHome() {
           ))}
         </section>
 
-        {/* Charts (real) */}
+        {/* Charts */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">CPU usage over run (sum %)</h3>
-              <span className="text-xs text-gray-500">{realSamples.length} samples</span>
+              <h3 className="text-sm font-medium">System CPU efficiency over run (sum %)</h3>
+              <span className="text-xs text-gray-500">{samples} samples</span>
             </div>
             <div className="mt-3">
               <PolylineSpark
-                values={cpuSeriesClamped}
-                title={`Clamped at ${hardwareCeiling}% (4 CPUs)`}
+                values={systemEffSeriesClamped}
+                title={`Clamped at ${hardwareCeiling}% (${allowedCpus.length} CPUs)`}
                 showMaxLine
                 maxLine={hardwareCeiling}
               />
               <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 dark:text-gray-300">
-                <div>Avg: {avgPct.toFixed(1)}%</div>
-                <div>Peak (raw): {peakPct.toFixed(1)}%</div>
+                <div>Avg: {avgEfficiency.toFixed(1)}%</div>
+                <div>Peak (raw): {peakEfficiency.toFixed(1)}%</div>
               </div>
             </div>
           </div>
@@ -340,15 +334,15 @@ export default function DashboardHome() {
           </div>
         </section>
 
-        {/* Per-CPU averages */}
+        {/* Per-CPU averages (system-based) */}
         <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Per-CPU average utilization over run</h3>
-            <span className="text-xs text-gray-500">CPUs: {realJobSummary.allowed_cpus.join(', ')}</span>
+            <h3 className="text-sm font-medium">Per-CPU average utilization (system)</h3>
+            <span className="text-xs text-gray-500">CPUs: {allowedCpus.join(', ')}</span>
           </div>
           <div className="mt-4 space-y-3">
-            {realJobSummary.tree_avg_cpu_percent_by_cpu.map((v, idx) => (
-              <BarRow key={idx} label={`CPU ${realJobSummary.allowed_cpus[idx]}`} value={v} max={100} />
+            {avgPerCpu.map((v, idx) => (
+              <BarRow key={idx} label={`CPU ${allowedCpus[idx] ?? idx}`} value={v} max={100} />
             ))}
           </div>
         </section>
@@ -357,7 +351,7 @@ export default function DashboardHome() {
         <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-medium">Recent jobs</h3>
-            <span className="text-xs text-gray-500">includes wired real sample</span>
+            <span className="text-xs text-gray-500">system metrics</span>
           </div>
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full text-sm">
@@ -403,11 +397,7 @@ export default function DashboardHome() {
                     </td>
                     <td className="py-2 pr-4">{j.wall}</td>
                     <td className="py-2 pr-4">
-                      {j.status === 'Completed' ? (
-                        <Badge>Completed</Badge>
-                      ) : (
-                        <Badge color="red">Failed</Badge>
-                      )}
+                      <Badge>Completed</Badge>
                     </td>
                   </tr>
                 ))}
@@ -427,52 +417,40 @@ export default function DashboardHome() {
         </section>
       </main>
 
-      {/* Job details modal (uses selected row; defaults to real job if none) */}
-      {(selectedJob || recentJobs[0]) && (
+      {/* Job details modal */}
+      {selectedJob && (
         <div className="fixed inset-0 z-20 flex items-center justify-center pointer-events-none">
-          {/* Only show when a job is selected */}
-          {selectedJob && <div className="absolute inset-0 bg-black/40 pointer-events-auto" onClick={() => setSelectedJob(null)} />}
-          {selectedJob && (
-            <div className="relative z-30 w-full max-w-lg mx-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl p-6 pointer-events-auto">
-              <div className="flex items-center justify-between mb-3">
-                <h4 className="text-lg font-semibold">Job details</h4>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleExportJob('pdf')}
-                    className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
-                  >
-                    Export PDF
-                  </button>
-                  <button
-                    onClick={() => handleExportJob('csv')}
-                    className="px-3 py-1.5 text-sm rounded-md bg-green-600 text-white hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600"
-                  >
-                    Export CSV
-                  </button>
-                  <button onClick={() => setSelectedJob(null)} className="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Close</button>
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="text-left text-gray-600 dark:text-gray-300">
-                    <tr>
-                      <th className="py-2 pr-4">Field</th>
-                      <th className="py-2 pr-4">Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Job ID</td><td className="py-2 pr-4 font-mono">{selectedJob.id}</td></tr>
-                    <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Name</td><td className="py-2 pr-4">{selectedJob.name}</td></tr>
-                    <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Queue/Project</td><td className="py-2 pr-4">{selectedJob.project}</td></tr>
-                    <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">CPU (avg HW eff)</td><td className={`py-2 pr-4 ${efficiencyColors(selectedJob.cpu).text}`}>{selectedJob.cpu}%</td></tr>
-                    <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Peak RSS</td><td className="py-2 pr-4">{bytesToHuman(peakRSS)}</td></tr>
-                    <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Walltime</td><td className="py-2 pr-4">{selectedJob.wall}</td></tr>
-                    <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Status</td><td className="py-2 pr-4">{selectedJob.status}</td></tr>
-                  </tbody>
-                </table>
+          <div className="absolute inset-0 bg-black/40 pointer-events-auto" onClick={() => setSelectedJob(null)} />
+          <div className="relative z-30 w-full max-w-lg mx-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl p-6 pointer-events-auto">
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-lg font-semibold">Job details</h4>
+              <div className="flex items-center gap-2">
+                <button onClick={() => alert('Export PDF (demo)')} className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700">Export PDF</button>
+                <button onClick={() => alert('Export CSV (demo)')} className="px-3 py-1.5 text-sm rounded-md bg-green-600 text-white hover:bg-green-700">Export CSV</button>
+                <button onClick={() => setSelectedJob(null)} className="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Close</button>
               </div>
             </div>
-          )}
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead className="text-left text-gray-600 dark:text-gray-300">
+                  <tr>
+                    <th className="py-2 pr-4">Field</th>
+                    <th className="py-2 pr-4">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Job ID</td><td className="py-2 pr-4 font-mono">{selectedJob.id}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Name</td><td className="py-2 pr-4">{selectedJob.name}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Queue/Project</td><td className="py-2 pr-4">{selectedJob.project}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Avg HW efficiency</td><td className={`py-2 pr-4 ${efficiencyColors(selectedJob.cpu).text}`}>{selectedJob.cpu}%</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Peak RSS</td><td className="py-2 pr-4">{bytesToHuman(peakRSS)}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Walltime</td><td className="py-2 pr-4">{selectedJob.wall}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Status</td><td className="py-2 pr-4">{selectedJob.status}</td></tr>
+                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Core-seconds (approx)</td><td className="py-2 pr-4">{coreSeconds.toFixed(2)}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
     </div>
