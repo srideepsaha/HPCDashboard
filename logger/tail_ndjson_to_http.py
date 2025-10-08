@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-import os, time, json, socket, signal, sys, argparse
+import os, time, json, socket, signal, sys, argparse, re
 from datetime import datetime, timezone
 import requests
 
 """
 Tail a growing NDJSON file (one JSON per line) and POST rows in batches
 to FastAPI /test/bulk.
+
+Promoted fields (added to the top-level envelope if present in payload, or
+falling back to PBS env vars when missing):
+- booked_walltime (HH:MM:SS)
+- booked_walltime_sec (int seconds; parsed from booked_walltime if missing)
+- booked_mem (e.g., "16GB")
+- booked_mem_bytes (int bytes; parsed from booked_mem if present)
+- system_cpu_efficiency (float; sum of system busy% over allowed CPUs)
 
 Environment:
   export PSUTIL_INGEST_BASE_URL="https://<your-ngrok-or-host>"
@@ -20,6 +28,31 @@ Example:
     --batch-size 200 \
     --poll-interval 0.5
 """
+
+def parse_hms_to_seconds(hms: str) -> int:
+    try:
+        h, m, s = hms.split(":")
+        return int(h) * 3600 + int(m) * 60 + int(s)
+    except Exception:
+        return 0
+
+def parse_mem_to_bytes(s: str) -> int:
+    """Parse PBS mem strings like '16000mb', '16gb', '1024kb' (case-insensitive) to bytes."""
+    if not s:
+        return 0
+    m = re.match(r"\s*([\d.]+)\s*([kmgt]?i?b)?\s*$", s.strip(), re.IGNORECASE)
+    if not m:
+        return 0
+    val = float(m.group(1))
+    unit = (m.group(2) or "b").lower()
+    scale = {
+        "b": 1,
+        "k": 1024, "kb": 1024, "kib": 1024,
+        "m": 1024**2, "mb": 1024**2, "mib": 1024**2,
+        "g": 1024**3, "gb": 1024**3, "gib": 1024**3,
+        "t": 1024**4, "tb": 1024**4, "tib": 1024**4,
+    }.get(unit, 1)
+    return int(val * scale)
 
 p = argparse.ArgumentParser()
 p.add_argument("--file", required=True, help="Path to psutil NDJSON log")
@@ -83,7 +116,7 @@ def tail():
         idle_deadline = time.time() + args.idle_exit_seconds
 
     def rotated():
-        nonlocal inode
+        nonlocal inode, f
         try:
             st = os.stat(args.file)
         except FileNotFoundError:
@@ -127,7 +160,7 @@ def tail():
             sys.stderr.write(f"[tailer] bad json line: {e}: {line[:160]}\n")
             continue
 
-        # Build envelope expected by your /test/bulk
+        # Build envelope expected by /test/bulk (with promoted fields)
         row_ts = None
         if "t" in obj:
             try: row_ts = iso_from_epoch(obj["t"])
@@ -138,13 +171,33 @@ def tail():
         user_id = getattr(args, "user_id", None) or obj.get("user_id") or "unknown"
         job_id  = args.job_id or obj.get("job_id") or "unknown"
 
+        # Promoted fields (optional) — prefer values from the row, fallback to PBS envs
+        booked_walltime = obj.get("booked_walltime") or os.environ.get("PBS_RESOURCE_LIST_walltime", "")
+        booked_walltime_sec = obj.get("booked_walltime_sec")
+        if booked_walltime_sec is None and booked_walltime:
+            booked_walltime_sec = parse_hms_to_seconds(booked_walltime)
+
+        booked_mem = obj.get("booked_mem") or os.environ.get("PBS_RESOURCE_LIST_mem", "")
+        booked_mem_bytes = obj.get("booked_mem_bytes")
+        if booked_mem_bytes is None and booked_mem:
+            booked_mem_bytes = parse_mem_to_bytes(booked_mem)
+
+        system_cpu_efficiency = obj.get("system_cpu_efficiency")
+
         buffer.append({
             "job_id": job_id,
             "user_id": user_id,
             "hostname": hostname,
             "source_file": args.source_name or os.path.basename(args.file),
             "row_ts": row_ts,
-            "payload": obj
+            # promoted fields for convenience/queries:
+            "booked_walltime": booked_walltime,
+            "booked_walltime_sec": booked_walltime_sec,
+            "booked_mem": booked_mem,
+            "booked_mem_bytes": booked_mem_bytes,
+            "system_cpu_efficiency": system_cpu_efficiency,
+            # full original row:
+            "payload": obj,
         })
 
         if args.idle_exit_seconds:
