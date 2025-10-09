@@ -1,13 +1,8 @@
-version: '3.8'
+version: "3.8"
+
 services:
-  db_ctrl:
-    build: ./db_ctrl
-    ports:
-      - "5000:5000"
-    depends_on:
-      - postgres
   postgres:
-    image: postgres:latest
+    image: postgres:16-alpine
     container_name: my_postgres
     restart: always
     environment:
@@ -18,7 +13,29 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres_agent -d hpcrmdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  db_ctrl: # FastAPI backend
+    build:
+      context: ./db_ctrl
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "5001:5000"
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - db_ctrl
+    ports:
+      - "8080:80"
+
 volumes:
   pgdata:
-
