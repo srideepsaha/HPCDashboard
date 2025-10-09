@@ -117,11 +117,11 @@ Run frontend manually (hot reload at localhost:3000):
 ```bash
 cd frontend
 npm install
-export REACT_APP_API_BASE_URL=http://localhost:5001
+export REACT_APP_API_BASE_URL=http://localhost:5000
 npm start
 ```
 
-> In this mode, your React app runs at **http://localhost:3000**, talking to the backend at **http://localhost:5001**.
+> In this mode, your React app runs at **http://localhost:3000**, talking to the backend at **http://localhost:5000**.
 
 To apply frontend changes in production Docker:
 ```bash
