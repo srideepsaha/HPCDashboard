@@ -1,9 +1,8 @@
 # How to run this db server
 
-1. Make sure Docker is installed and running  
-2. Run `docker pull postgres:latest` to get the latest PostgreSQL version  
-3. Run `docker-compose up --build` in the same directory as `docker-compose.yml` to start the container  
-4. Once the server is fully loaded, open [http://localhost:5000](http://localhost:5000) in your browser. A makeshift dashboard interface will be available to get you started.
+1. Make sure Docker is installed and running
+2. Run `docker-compose up --build` in the same directory as `docker-compose.yml` to start the container  
+3. Once the server is fully loaded, open [http://localhost:5001](http://localhost:5001) in your browser. A makeshift dashboard interface will be available to get you started.
 
 # Advanced instructions
 

@@ -138,7 +138,7 @@
     const responseBox = document.getElementById("response");
 
     function sendRequest(method, endpoint, body = null) {
-      fetch("http://localhost:5000" + endpoint, {
+      fetch("http://localhost:5001" + endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
         body: body ? JSON.stringify(body) : null
