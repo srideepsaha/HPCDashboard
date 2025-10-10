@@ -37,7 +37,7 @@ def _hms_to_seconds(hms: Optional[str]) -> Optional[int]:
 def _mem_to_bytes(val: Optional[str]) -> Optional[int]:
     if not val or not isinstance(val, str):
         return None
-    s = val.strip().lower()
+    s = val.strip().lower().replace("ib","b")
     m = re.match(r"^(\d+(?:\.\d+)?)([kmgtt]?b)?$", s)
     if not m:
         return None

@@ -1,15 +1,13 @@
 """
 Core routes:
 - "/" returns the static dashboard
-- "/version" reports DB or memory-mode version
-- "/stats" shows a small count from 'test' table (or memory)
+- "/version" reports DB version
+- "/stats" shows a small count from 'test' table
 """
 from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
-from ..storage import count_rows, USE_FAKE_DB
-
-# USE_FAKE_DB = True # use the one in storage.py
+from ..storage import count_rows, MEMORY_MODE
 
 router = APIRouter(tags=["core"])
 
@@ -20,8 +18,8 @@ def root():
 
 @router.get("/version")
 def version():
-    if USE_FAKE_DB:
-        return {"PostgreSQL version": "memory-mode (no database)"}
+    # if MEMORY_MODE:
+    #     return {"PostgreSQL version": "memory-mode (no database)"}
     from ..storage import get_connection
     conn = get_connection()
     cur = conn.cursor()

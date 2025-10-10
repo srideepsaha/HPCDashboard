@@ -2,7 +2,7 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import core, test, psutil, jobs
+from app.routers import core, test, psutil, jobs, summary
 
 app = FastAPI(title="HPC Sprint 1 Backend", version="0.3.0")
 
@@ -15,3 +15,4 @@ app.include_router(core.router)
 app.include_router(test.router)
 app.include_router(psutil.router)
 app.include_router(jobs.router)
+app.include_router(summary.router)

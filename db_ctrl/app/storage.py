@@ -1,18 +1,18 @@
 from __future__ import annotations
 import psycopg2
-import json
+import json, os
 from psycopg2.extras import RealDictCursor
 from typing import List, Tuple, Any, Dict
 
-USE_FAKE_DB = False  # Set to False to use PostgreSQL
-# USE_FAKE_DB = True
+# Toggle Memory Mode with MEMORY_MODE=1 (default 0 => Postgres)
+MEMORY_MODE = os.getenv("MEMORY_MODE")
 
 DB_CONFIG = {
-    "dbname": "hpcrmdb",
-    "user": "postgres_agent",
-    "password": "BreadnButter-H18F-25T3-COMP9900",
-    "host": "postgres",
-    "port": "5432"
+    "dbname": os.getenv("POSTGRES_DB"),
+    "user": os.getenv("POSTGRES_USER"),
+    "password": os.getenv("POSTGRES_PASSWORD"),
+    "host": os.getenv("DB_HOST"),
+    "port": os.getenv("DB_PORT"),
 }
 
 def get_connection():
@@ -80,12 +80,14 @@ def _mem_count_rows(table: str) -> int:
 def _pg_insert_rows(table: str, rows: List[dict]) -> int:
     conn = get_connection()
     cur = conn.cursor()
-    for item in rows:
-        cur.execute(f"INSERT INTO {table} (data) VALUES (%s);", [json.dumps(item)])
-    conn.commit()
-    cur.close()
-    conn.close()
-    return len(rows)
+    try:
+        for item in rows:
+            cur.execute(f"INSERT INTO {table} (data) VALUES (%s);", [json.dumps(item)])
+        conn.commit()
+        return len(rows)
+    finally:
+        cur.close()
+        conn.close()
 
 def _pg_select_rows(table: str, where_sql: str = "", params: List[Any] = (), order_sql: str = "") -> List[dict]:
     conn = get_connection()
@@ -95,75 +97,60 @@ def _pg_select_rows(table: str, where_sql: str = "", params: List[Any] = (), ord
         query += f" WHERE {where_sql}"
     if order_sql:
         query += f" {order_sql}"
-    cur.execute(query, params)
-    rows = cur.fetchall()
-    cur.close()
-    conn.close()
-    return rows
+    try:
+        cur.execute(query, params)
+        rows = cur.fetchall()
+        return rows
+    finally:
+        cur.close()
+        conn.close()
+    
 
 def _pg_update_row(table: str, row_id: int, data: dict) -> bool:
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute(f"UPDATE {table} SET data = %s WHERE id = %s;", [json.dumps(data), row_id])
-    conn.commit()
-    cur.close()
-    conn.close()
-    return True
+    try:
+        cur.execute(f"UPDATE {table} SET data = %s WHERE id = %s;", [json.dumps(data), row_id])
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        cur.close()
+        conn.close()
 
 def _pg_delete_row(table: str, row_id: int) -> int:
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute(f"DELETE FROM {table} WHERE id = %s;", [row_id])
-    affected = cur.rowcount
-    conn.commit()
-    cur.close()
-    conn.close()
-    return affected
+    try:
+        cur.execute(f"DELETE FROM {table} WHERE id = %s;", [row_id])
+        conn.commit()
+        return cur.rowcount
+    finally:
+        cur.close()
+        conn.close()
 
 def _pg_count_rows(table: str) -> int:
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute(f"SELECT COUNT(*) FROM {table};")
-    count = cur.fetchone()[0]
-    cur.close()
-    conn.close()
-    return count
+    try:
+        cur.execute(f"SELECT COUNT(*) FROM {table};")
+        return int(cur.fetchone()[0])
+    finally:
+        cur.close()
+        conn.close()
 
 # ---- Public API ----
-'''
 def insert_json_rows(table: str, rows: List[dict]) -> int:
-    if USE_FAKE_DB:
-        return _mem_insert_rows(table, rows)
-
-def fetch_json_rows(table: str, where_sql: str = "", params: List[Any] | Tuple[Any, ...] = (), order_sql: str = "") -> List[dict]:
-    if USE_FAKE_DB:
-        return _mem_select_rows(table, where_sql, params, order_sql)
-
-def update_json_row(table: str, row_id: int, data: dict) -> bool:
-    if USE_FAKE_DB:
-        return _mem_update_row(table, row_id, data)
-
-def delete_json_row(table: str, row_id: int) -> int:
-    if USE_FAKE_DB:
-        return _mem_delete_row(table, row_id)
-
-def count_rows(table: str) -> int:
-    if USE_FAKE_DB:
-        return _mem_count_rows(table)
-'''
-
-def insert_json_rows(table: str, rows: List[dict]) -> int:
-    return _mem_insert_rows(table, rows) if USE_FAKE_DB else _pg_insert_rows(table, rows)
+    return _mem_insert_rows(table, rows) if MEMORY_MODE else _pg_insert_rows(table, rows)
 
 def fetch_json_rows(table: str, where_sql: str = "", params: List[Any] = (), order_sql: str = "") -> List[dict]:
-    return _mem_select_rows(table, where_sql, params, order_sql) if USE_FAKE_DB else _pg_select_rows(table, where_sql, params, order_sql)
+    return _mem_select_rows(table, where_sql, params, order_sql) if MEMORY_MODE else _pg_select_rows(table, where_sql, params, order_sql)
 
 def update_json_row(table: str, row_id: int, data: dict) -> bool:
-    return _mem_update_row(table, row_id, data) if USE_FAKE_DB else _pg_update_row(table, row_id, data)
+    return _mem_update_row(table, row_id, data) if MEMORY_MODE else _pg_update_row(table, row_id, data)
 
 def delete_json_row(table: str, row_id: int) -> int:
-    return _mem_delete_row(table, row_id) if USE_FAKE_DB else _pg_delete_row(table, row_id)
+    return _mem_delete_row(table, row_id) if MEMORY_MODE else _pg_delete_row(table, row_id)
 
 def count_rows(table: str) -> int:
-    return _mem_count_rows(table) if USE_FAKE_DB else _pg_count_rows(table)
+    return _mem_count_rows(table) if MEMORY_MODE else _pg_count_rows(table)
 
