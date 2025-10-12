@@ -1,18 +1,18 @@
 from __future__ import annotations
 import psycopg2
-import json, os
+import json
 from psycopg2.extras import RealDictCursor
 from typing import List, Tuple, Any, Dict
 
 # Toggle Memory Mode with MEMORY_MODE=1 (default 0 => Postgres)
-MEMORY_MODE = os.getenv("MEMORY_MODE")
+MEMORY_MODE = False
 
 DB_CONFIG = {
-    "dbname": os.getenv("POSTGRES_DB"),
-    "user": os.getenv("POSTGRES_USER"),
-    "password": os.getenv("POSTGRES_PASSWORD"),
-    "host": os.getenv("DB_HOST"),
-    "port": os.getenv("DB_PORT"),
+    "dbname": "hpcrmdb",
+    "user": "postgres_agent",
+    "password": "BreadnButter-H18F-25T3-COMP9900",
+    "host": "postgres",
+    "port": "5432"
 }
 
 def get_connection():
