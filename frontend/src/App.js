@@ -3,6 +3,7 @@ import SignUp from './SignUp';
 import SignIn from './SignIn';
 import DashboardHome from './DashboardHome';
 import Profile from './Profile';
+import JobDetails from './JobDetails';
 import './App.css';
 
 function App() {
@@ -19,6 +20,9 @@ function App() {
   }
   if (path === '/profile') {
     return <Profile />;
+  }
+  if (path.startsWith('/job/')) {
+    return <JobDetails />;
   }
 
   const handleSignIn = () => {

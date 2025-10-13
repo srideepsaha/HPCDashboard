@@ -15,3 +15,18 @@ export async function postTestBulk(rows) {
 
   return res.json(); // { status: "bulk inserted", count: N }
 }
+
+export async function submitJob(jobData) {
+  const res = await fetch(`${API_BASE}/jobs/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(jobData),
+  });
+  
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Job submission failed: ${res.status} ${text}`);
+  }
+  
+  return res.json();
+}

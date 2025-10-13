@@ -1,5 +1,6 @@
 import React from 'react';
 import { postTestBulk } from './api'; // <-- uses API_BASE ("/api" by default)
+import SubmitJobModal from './SubmitJobModal';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
@@ -134,9 +135,19 @@ export default function DashboardHome() {
   const [selectedJob, setSelectedJob] = React.useState(null);
   const [showNotifications, setShowNotifications] = React.useState(false);
   const [isPosting, setIsPosting] = React.useState(false);
+  const [showSubmitModal, setShowSubmitModal] = React.useState(false);
 
   const handleThemeToggle = () => {
     console.log('Theme toggle clicked');
+  };
+
+  const handleJobSubmitSuccess = (result) => {
+    console.log('Job submitted successfully:', result);
+    alert('Job submitted successfully!');
+    // Redirect to job details page
+    if (result.job_id) {
+      window.location.href = `/job/${result.job_id}`;
+    }
   };
 
   // NEW: send sample rows to backend via /api/test/bulk
@@ -235,7 +246,7 @@ export default function DashboardHome() {
           <div className="flex items-center gap-3">
             <button
               className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-md bg-blue-600 text-white hover:bg-blue-700"
-              onClick={() => console.log('Submit a new job')}
+              onClick={() => setShowSubmitModal(true)}
             >
               Submit a new job
             </button>
@@ -244,9 +255,8 @@ export default function DashboardHome() {
             <button
               onClick={handleSendSample}
               disabled={isPosting}
-              className={`items-center px-3 py-1.5 rounded-md ${
-                isPosting ? 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'
-              } text-white`}
+              className={`items-center px-3 py-1.5 rounded-md ${isPosting ? 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'
+                } text-white`}
               title="POST /api/test/bulk"
             >
               {isPosting ? 'Sending…' : 'Send sample to backend'}
@@ -494,6 +504,13 @@ export default function DashboardHome() {
           </div>
         </div>
       )}
+
+      {/* Submit Job Modal */}
+      <SubmitJobModal
+        isOpen={showSubmitModal}
+        onClose={() => setShowSubmitModal(false)}
+        onSuccess={handleJobSubmitSuccess}
+      />
     </div>
   );
 }
