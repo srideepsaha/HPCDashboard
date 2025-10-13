@@ -45,6 +45,7 @@ services:
     command:
       - "http"
       - "db_ctrl:5000"
+      - "--pooling-enabled" 
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}   # define in your .env file
     ports:
