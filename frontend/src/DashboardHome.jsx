@@ -1,6 +1,7 @@
 import React from 'react';
 import { postTestBulk } from './api'; // <-- uses API_BASE ("/api" by default)
 import SubmitJobModal from './SubmitJobModal';
+import UploadFileModal from './UploadFileModal';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
@@ -136,6 +137,7 @@ export default function DashboardHome() {
   const [showNotifications, setShowNotifications] = React.useState(false);
   const [isPosting, setIsPosting] = React.useState(false);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
+  const [showUploadModal, setShowUploadModal] = React.useState(false);
 
   const handleThemeToggle = () => {
     console.log('Theme toggle clicked');
@@ -253,13 +255,11 @@ export default function DashboardHome() {
 
             {/* NEW: send sample data to backend */}
             <button
-              onClick={handleSendSample}
-              disabled={isPosting}
-              className={`items-center px-3 py-1.5 rounded-md ${isPosting ? 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'
-                } text-white`}
-              title="POST /api/test/bulk"
+              onClick={() => setShowUploadModal(true)}
+              className="items-center px-3 py-1.5 rounded-md bg-green-600 hover:bg-green-700 text-white"
+              title="Upload file to /test"
             >
-              {isPosting ? 'Sending…' : 'Send sample to backend'}
+              Upload file
             </button>
 
             {/* NEW: quick view of /api/test */}
@@ -510,6 +510,12 @@ export default function DashboardHome() {
         isOpen={showSubmitModal}
         onClose={() => setShowSubmitModal(false)}
         onSuccess={handleJobSubmitSuccess}
+      />
+
+      <UploadFileModal
+        isOpen={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        onSuccess={() => console.log("Upload successful")}
       />
     </div>
   );

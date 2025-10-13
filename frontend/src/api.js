@@ -30,3 +30,14 @@ export async function submitJob(jobData) {
   
   return res.json();
 }
+
+export async function postTestBulkFile(file) {
+  const text = await file.text();
+  const res = await fetch("/api/test/bulk", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: text,
+  });
+  if (!res.ok) throw new Error(`test/bulk failed: ${res.status}`);
+  return res.json();
+}
