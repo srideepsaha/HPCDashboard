@@ -137,16 +137,62 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
       return;
     }
     setIsUploading(true);
-    try {
-      const result = await postTestBulkFile(file);
-      alert(`Inserted ${result.count} rows into /test`);
-      setFile(null);
-    } catch (err) {
-      console.error(err);
-      setUploadError(err.message || String(err));
-    } finally {
+
+    // Read the file to get the job ID and store data for redirection
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const fileContent = e.target.result;
+        const lines = fileContent.split('\n').filter(line => line.trim());
+
+        if (lines.length === 0) {
+          throw new Error('File is empty');
+        }
+
+        // Parse all lines to get complete dataset
+        const allJobData = lines.map(line => {
+          try {
+            return JSON.parse(line);
+          } catch (parseErr) {
+            console.warn('Skipping invalid JSON line:', line);
+            return null;
+          }
+        }).filter(data => data !== null);
+
+        if (allJobData.length === 0) {
+          throw new Error('No valid JSON records found in file');
+        }
+
+        const firstRecord = allJobData[0];
+        const jobId = firstRecord.job_id;
+
+        // Store all data in sessionStorage for the job details page
+        sessionStorage.setItem(`job_data_${jobId}`, JSON.stringify(allJobData));
+
+        // Try to upload to backend, but don't block on success
+        try {
+          const result = await postTestBulkFile(file);
+          console.log(`Inserted ${result.count} rows into backend`);
+        } catch (err) {
+          console.error('Backend upload failed:', err);
+          // Continue with redirection even if upload fails
+        }
+
+        // Redirect to job details page
+        window.location.href = `/job/${jobId}`;
+      } catch (err) {
+        console.error('Failed to parse job data:', err);
+        setUploadError('Invalid file format. Please upload a valid JSON/NDJSON file.');
+        setIsUploading(false);
+      }
+    };
+
+    reader.onerror = () => {
+      setUploadError('Failed to read file');
       setIsUploading(false);
-    }
+    };
+
+    reader.readAsText(file);
   };
 
   const handleSubmit = async (e) => {
@@ -242,9 +288,6 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
                     <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                       Drag & drop a JSON or NDJSON file here, or click to browse
                     </p>
-                    <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
-                      File will be sent to /api/test/bulk and stored in the test table
-                    </p>
                   </div>
                   <input
                     type="file"
@@ -295,21 +338,6 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
                 </div>
               )}
 
-              {/* Upload Info */}
-              <div className="p-4 bg-blue-100 dark:bg-blue-800/30 border border-blue-200 dark:border-blue-700 rounded-lg">
-                <div className="flex items-start space-x-3">
-                  <svg className="w-5 h-5 text-blue-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  <div>
-                    <p className="text-sm font-medium text-blue-800 dark:text-blue-200">File Processing</p>
-                    <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                      File will be sent to <code className="font-mono bg-blue-100 dark:bg-blue-800 px-1 rounded">/api/test/bulk</code> and stored in the{" "}
-                      <code className="font-mono bg-blue-100 dark:bg-blue-800 px-1 rounded">test</code> table.
-                    </p>
-                  </div>
-                </div>
-              </div>
 
               {/* Upload Actions */}
               <div className="flex justify-end space-x-3">
@@ -340,7 +368,7 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
                       <span>Uploading...</span>
                     </div>
                   ) : (
-                    "Upload to /test"
+                    "Upload"
                   )}
                 </button>
               </div>

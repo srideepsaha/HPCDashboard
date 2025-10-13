@@ -1,32 +1,76 @@
 import React, { useState, useEffect } from 'react';
+import TimeSeriesChart from './components/TimeSeriesChart';
+import DataTable from './components/DataTable';
+import {
+  formatBytes,
+  calculateCpuEfficiency,
+  calculateMemoryUsage,
+  processTimeSeriesData,
+  getEfficiencyColorClass,
+  formatWalltime
+} from './utils/jobMetrics';
 
 export default function JobDetails() {
-  // Extract jobId from URL path
   const path = typeof window !== 'undefined' ? window.location.pathname : '';
   const jobId = path.startsWith('/job/') ? path.split('/job/')[1] : null;
 
   const [jobData, setJobData] = useState(null);
+  const [timeSeriesData, setTimeSeriesData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const fetchJobDetails = async () => {
+    const loadJobData = () => {
       try {
-        const response = await fetch(`/api/jobs/${jobId}`);
-        if (!response.ok) {
-          throw new Error(`Failed to fetch job details: ${response.status}`);
+        // Try to get data from sessionStorage first (from file upload)
+        const storedData = sessionStorage.getItem(`job_data_${jobId}`);
+        if (storedData) {
+          const parsedData = JSON.parse(storedData);
+          if (Array.isArray(parsedData)) {
+            // Use as-is (already time-ordered during upload)
+            setJobData(parsedData[0]);
+            setTimeSeriesData(processTimeSeriesData(parsedData));
+          } else {
+            // Single record
+            setJobData(parsedData);
+            setTimeSeriesData(processTimeSeriesData([parsedData]));
+          }
+          setLoading(false);
+          return;
         }
-        const data = await response.json();
-        setJobData(data);
+
+        // Fallback to API if no stored data
+        const fetchJobDetails = async () => {
+          try {
+            const response = await fetch(`/api/test/search?job_id=${jobId}`);
+            if (!response.ok) {
+              throw new Error(`Failed to fetch job details: ${response.status}`);
+            }
+            const result = await response.json();
+            const jobRecords = result.results || [];
+
+            if (jobRecords.length === 0) {
+              throw new Error('Job not found');
+            }
+
+            setJobData(jobRecords[0]);
+            setTimeSeriesData(processTimeSeriesData(jobRecords));
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        fetchJobDetails();
       } catch (err) {
-        setError(err.message);
-      } finally {
+        setError('Failed to load job data');
         setLoading(false);
       }
     };
 
     if (jobId) {
-      fetchJobDetails();
+      loadJobData();
     }
   }, [jobId]);
 
@@ -81,17 +125,22 @@ export default function JobDetails() {
     );
   }
 
-  const formatBytes = (bytes) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
+  // Build derived series for chart and averages (per-record calculations)
+  const fallbackNumCpus = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
+  const derivedSeries = timeSeriesData.map(d => {
+    const nCpus = Array.isArray(d.allowed_cpus) ? d.allowed_cpus.length : fallbackNumCpus;
+    const cpuPct = nCpus > 0 ? (d.cpu_pct_sum / (nCpus * 100)) * 100 : 0;
+    const memPct = d.booked_mem_bytes > 0 ? (d.rss_bytes_sum / d.booked_mem_bytes) * 100 : 0;
+    return { t: d.t, cpu_eff_pct: cpuPct, mem_pct: memPct };
+  });
+  const avgCpu = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length) : 0;
+  const avgMem = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length) : 0;
 
-  const formatTimestamp = (timestamp) => {
-    return new Date(timestamp * 1000).toLocaleString();
-  };
+  // Time series metrics configuration
+  const timeSeriesMetrics = [
+    { key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' },
+    { key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -109,143 +158,128 @@ export default function JobDetails() {
             </button>
             <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Job Details</h1>
           </div>
-          <div className="text-sm text-gray-500 dark:text-gray-400">
-            Job ID: {jobId}
+
+          {/* All job information in one line */}
+          <div className="flex items-center gap-6 text-sm text-gray-600 dark:text-gray-300">
+            <span>Job ID: <span className="font-mono text-gray-900 dark:text-white">{jobId}</span></span>
+            <span>User: <span className="font-mono text-gray-900 dark:text-white">{jobData.user_id}</span></span>
+            <span>Queue: <span className="text-gray-900 dark:text-white">{jobData.queue}</span></span>
+            <span>Job: <span className="text-gray-900 dark:text-white">{jobData.job_name}</span></span>
+            <span>Project: <span className="text-gray-900 dark:text-white">{jobData.project}</span></span>
           </div>
         </div>
       </nav>
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
         <div className="space-y-6">
-          {/* Basic Information */}
+
+          {/* Time Series Charts */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Basic Information</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">User ID</label>
-                <p className="text-gray-900 dark:text-white font-mono">{jobData.user_id || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Job ID</label>
-                <p className="text-gray-900 dark:text-white font-mono">{jobData.job_id || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Queue</label>
-                <p className="text-gray-900 dark:text-white">{jobData.queue || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Job Name</label>
-                <p className="text-gray-900 dark:text-white">{jobData.job_name || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Project</label>
-                <p className="text-gray-900 dark:text-white">{jobData.project || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Timestamp</label>
-                <p className="text-gray-900 dark:text-white">{jobData.t ? formatTimestamp(jobData.t) : 'N/A'}</p>
-              </div>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Performance Metrics</h2>
+            <div className="space-y-6">
+              <TimeSeriesChart
+                data={derivedSeries}
+                metrics={timeSeriesMetrics}
+                height={300}
+                yDomain={[0, 100]}
+              />
             </div>
           </div>
 
-          {/* Resource Information */}
+          {/* Averages */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Resource Information</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Allowed CPUs</label>
-                <p className="text-gray-900 dark:text-white">
-                  {jobData.allowed_cpus ? `[${jobData.allowed_cpus.join(', ')}]` : 'N/A'}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">CPU Percent Sum</label>
-                <p className="text-gray-900 dark:text-white">{jobData.cpu_pct_sum || 'N/A'}%</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">RSS Bytes Sum</label>
-                <p className="text-gray-900 dark:text-white">
-                  {jobData.rss_bytes_sum ? formatBytes(jobData.rss_bytes_sum) : 'N/A'}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Number of Processes</label>
-                <p className="text-gray-900 dark:text-white">{jobData.n_procs || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">System CPU Efficiency</label>
-                <p className="text-gray-900 dark:text-white">{jobData.system_cpu_efficiency || 'N/A'}%</p>
-              </div>
-            </div>
-          </div>
-
-          {/* CPU Performance Data */}
-          {(jobData.system_percpu_pct || jobData.tree_percpu_pct) && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">CPU Performance Data</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {jobData.system_percpu_pct && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-500 dark:text-gray-400">System Per-CPU Percent</label>
-                    <p className="text-gray-900 dark:text-white">
-                      [{jobData.system_percpu_pct.map((val, index) => (
-                        <span key={index}>
-                          {val}%{index < jobData.system_percpu_pct.length - 1 ? ', ' : ''}
-                        </span>
-                      ))}]
-                    </p>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Overall Averages</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="flex flex-col items-center">
+                <label className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">Average CPU Efficiency</label>
+                <div className="relative">
+                  <svg width="120" height="120" className="transform -rotate-90">
+                    {/* Background circle */}
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="50"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      className="opacity-20"
+                    />
+                    {/* Progress circle */}
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="50"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      strokeDasharray={`${2 * Math.PI * 50}`}
+                      strokeDashoffset={`${2 * Math.PI * 50 * (1 - avgCpu / 100)}`}
+                      strokeLinecap="round"
+                      className={`${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
+                        avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                          'text-red-600 dark:text-red-400'
+                        }`}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className={`text-2xl font-bold ${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
+                      avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                        'text-red-600 dark:text-red-400'
+                      }`}>
+                      {avgCpu.toFixed(1)}%
+                    </span>
                   </div>
-                )}
-                {jobData.tree_percpu_pct && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Tree Per-CPU Percent</label>
-                    <p className="text-gray-900 dark:text-white">
-                      [{jobData.tree_percpu_pct.map((val, index) => (
-                        <span key={index}>
-                          {val}%{index < jobData.tree_percpu_pct.length - 1 ? ', ' : ''}
-                        </span>
-                      ))}]
-                    </p>
+                </div>
+              </div>
+              <div className="flex flex-col items-center">
+                <label className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">Average Memory Usage</label>
+                <div className="relative">
+                  <svg width="120" height="120" className="transform -rotate-90">
+                    {/* Background circle */}
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="50"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      className="opacity-20"
+                    />
+                    {/* Progress circle */}
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="50"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      strokeDasharray={`${2 * Math.PI * 50}`}
+                      strokeDashoffset={`${2 * Math.PI * 50 * (1 - avgMem / 100)}`}
+                      strokeLinecap="round"
+                      className={`${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
+                        avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                          'text-red-600 dark:text-red-400'
+                        }`}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className={`text-2xl font-bold ${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
+                      avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                        'text-red-600 dark:text-red-400'
+                      }`}>
+                      {avgMem.toFixed(1)}%
+                    </span>
                   </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Resource Booking */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Resource Booking</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Booked Walltime</label>
-                <p className="text-gray-900 dark:text-white">{jobData.booked_walltime || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Booked Walltime (seconds)</label>
-                <p className="text-gray-900 dark:text-white">{jobData.booked_walltime_sec || 'N/A'}s</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Booked Memory</label>
-                <p className="text-gray-900 dark:text-white">{jobData.booked_mem || 'N/A'}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-500 dark:text-gray-400">Booked Memory (bytes)</label>
-                <p className="text-gray-900 dark:text-white">
-                  {jobData.booked_mem_bytes ? formatBytes(jobData.booked_mem_bytes) : 'N/A'}
-                </p>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Metrics (if available) */}
-          {jobData.metrics && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Additional Metrics</h2>
-              <pre className="bg-gray-50 dark:bg-gray-700 p-4 rounded-md overflow-x-auto text-sm">
-                {JSON.stringify(jobData.metrics, null, 2)}
-              </pre>
-            </div>
-          )}
+          {/* Raw Data Table */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Uploaded Data</h2>
+            <DataTable rows={timeSeriesData} />
+          </div>
 
           {/* Actions */}
           <div className="flex justify-end space-x-3">
