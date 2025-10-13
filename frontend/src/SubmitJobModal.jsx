@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { submitJob } from './api';
+import { submitJob, postTestBulkFile } from './api';
 
 export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -24,6 +24,10 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [file, setFile] = useState(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -109,6 +113,88 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
     return num;
   };
 
+  // File upload handlers
+  const onPickFile = (e) => setFile(e.target.files?.[0] ?? null);
+  const onDrop = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    if (e.dataTransfer.files?.length) setFile(e.dataTransfer.files[0]);
+  };
+  const prevent = (e) => e.preventDefault();
+  const onDragEnter = (e) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  };
+  const onDragLeave = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+  };
+
+  const handleFileUpload = async () => {
+    setUploadError('');
+    if (!file) {
+      setUploadError('Please choose a file first.');
+      return;
+    }
+    setIsUploading(true);
+
+    // Read the file to get the job ID and store data for redirection
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const fileContent = e.target.result;
+        const lines = fileContent.split('\n').filter(line => line.trim());
+
+        if (lines.length === 0) {
+          throw new Error('File is empty');
+        }
+
+        // Parse all lines to get complete dataset
+        const allJobData = lines.map(line => {
+          try {
+            return JSON.parse(line);
+          } catch (parseErr) {
+            console.warn('Skipping invalid JSON line:', line);
+            return null;
+          }
+        }).filter(data => data !== null);
+
+        if (allJobData.length === 0) {
+          throw new Error('No valid JSON records found in file');
+        }
+
+        const firstRecord = allJobData[0];
+        const jobId = firstRecord.job_id;
+
+        // Store all data in sessionStorage for the job details page
+        sessionStorage.setItem(`job_data_${jobId}`, JSON.stringify(allJobData));
+
+        // Try to upload to backend, but don't block on success
+        try {
+          const result = await postTestBulkFile(file);
+          console.log(`Inserted ${result.count} rows into backend`);
+        } catch (err) {
+          console.error('Backend upload failed:', err);
+          // Continue with redirection even if upload fails
+        }
+
+        // Redirect to job details page
+        window.location.href = `/job/${jobId}`;
+      } catch (err) {
+        console.error('Failed to parse job data:', err);
+        setUploadError('Invalid file format. Please upload a valid JSON/NDJSON file.');
+        setIsUploading(false);
+      }
+    };
+
+    reader.onerror = () => {
+      setUploadError('Failed to read file');
+      setIsUploading(false);
+    };
+
+    reader.readAsText(file);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -159,7 +245,7 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
       <div className="relative z-10 w-full max-w-4xl mx-4 max-h-[90vh] overflow-y-auto bg-white dark:bg-gray-800 rounded-xl shadow-xl">
         <div className="p-6">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-2xl font-semibold">Submit New Job</h2>
+            <h2 className="text-2xl font-semibold">New Job</h2>
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
@@ -168,6 +254,133 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
+          </div>
+
+          {/* File Upload Section - Prominent at Top */}
+          <div className="space-y-4 mb-8">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Upload Job Data File</h3>
+              <span className="text-sm text-gray-500 dark:text-gray-400">Recommended: Upload JSON/NDJSON file</span>
+            </div>
+
+            <div className="space-y-4 p-6 bg-blue-50 dark:bg-blue-900/20 rounded-xl border-2 border-blue-200 dark:border-blue-800">
+              {/* File Upload Area */}
+              <div
+                className={`border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 ${isDragOver
+                  ? "border-blue-500 bg-blue-100 dark:bg-blue-800/30"
+                  : "border-blue-300 dark:border-blue-600 hover:border-blue-400 dark:hover:border-blue-500"
+                  }`}
+                onDrop={onDrop}
+                onDragOver={prevent}
+                onDragEnter={onDragEnter}
+                onDragLeave={onDragLeave}
+              >
+                <div className="flex flex-col items-center space-y-4">
+                  <div className={`p-4 rounded-full ${isDragOver ? "bg-blue-200 dark:bg-blue-700" : "bg-blue-100 dark:bg-blue-800"}`}>
+                    <svg className={`w-8 h-8 ${isDragOver ? "text-blue-700" : "text-blue-600"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                      {isDragOver ? "Drop your file here" : "Upload Job Performance Data"}
+                    </p>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                      Drag & drop a JSON or NDJSON file here, or click to browse
+                    </p>
+                  </div>
+                  <input
+                    type="file"
+                    accept=".json,.ndjson,application/json,text/plain"
+                    onChange={onPickFile}
+                    className="hidden"
+                    id="file-upload"
+                  />
+                  <label
+                    htmlFor="file-upload"
+                    className="inline-flex items-center px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors cursor-pointer font-medium"
+                  >
+                    <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                    Choose File
+                  </label>
+                </div>
+
+                {file && (
+                  <div className="mt-4 p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                    <div className="flex items-center space-x-3">
+                      <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium text-green-800 dark:text-green-200">
+                          {file.name}
+                        </p>
+                        <p className="text-xs text-green-600 dark:text-green-400">
+                          {(file.size / 1024).toFixed(1)} KB
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Upload Error Display */}
+              {uploadError && (
+                <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                  <div className="flex items-center space-x-3">
+                    <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <p className="text-sm text-red-800 dark:text-red-200">{uploadError}</p>
+                  </div>
+                </div>
+              )}
+
+
+              {/* Upload Actions */}
+              <div className="flex justify-end space-x-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFile(null);
+                    setUploadError('');
+                  }}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 dark:bg-gray-600 dark:text-gray-300 dark:hover:bg-gray-500 rounded-lg transition-colors"
+                >
+                  Clear File
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFileUpload}
+                  disabled={isUploading || !file}
+                  className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors ${isUploading || !file
+                    ? "bg-gray-400 cursor-not-allowed"
+                    : "bg-blue-600 hover:bg-blue-700"
+                    }`}
+                >
+                  {isUploading ? (
+                    <div className="flex items-center space-x-2">
+                      <svg className="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      <span>Uploading...</span>
+                    </div>
+                  ) : (
+                    "Upload"
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Manual Form Entry */}
+          <div className="space-y-4 mb-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Manual Form Entry</h3>
+              <span className="text-sm text-gray-500 dark:text-gray-400">Or fill out manually</span>
+            </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -423,6 +636,7 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
               </div>
             </div>
 
+
             {/* Form Actions */}
             <div className="flex justify-end space-x-3 pt-6 border-t border-gray-200 dark:border-gray-700">
               <button
@@ -436,8 +650,8 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
                 type="submit"
                 disabled={isSubmitting}
                 className={`px-4 py-2 text-sm font-medium text-white rounded-md ${isSubmitting
-                    ? 'bg-gray-400 cursor-not-allowed'
-                    : 'bg-blue-600 hover:bg-blue-700'
+                  ? 'bg-gray-400 cursor-not-allowed'
+                  : 'bg-blue-600 hover:bg-blue-700'
                   }`}
               >
                 {isSubmitting ? 'Submitting...' : 'Submit Job'}
