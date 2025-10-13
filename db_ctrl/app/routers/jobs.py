@@ -56,3 +56,11 @@ def job_details(job_id: str):
     if met:
         detail["metrics"] = met[0]["data"] if "data" in met[0] else met[0]
     return detail
+
+# ad-hoc: Backend team, create/integrate the api end point for submitting a new job when ready. lines 19-32 in api.js
+from fastapi import Body
+@router.post("/jobs/submit")
+async def submit_job(job_data: dict = Body(...)):
+    # put it in the test table for now. may change in the future when a schema is actually in place/
+    inserted = insert_json_rows("test", [job_data])
+    return {"submitted": inserted}
