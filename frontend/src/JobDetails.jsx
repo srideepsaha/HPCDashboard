@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import TimeSeriesChart from './components/TimeSeriesChart';
 import DataTable from './components/DataTable';
 import {
@@ -9,6 +9,53 @@ import {
   getEfficiencyColorClass,
   formatWalltime
 } from './utils/jobMetrics';
+
+/**
+ * Hook: observe an element's content box width and return a computed height
+ * that maintains a 16:9 aspect ratio.
+ */
+function useAspectHeight(ratio = 16 / 9) {
+  const ref = useRef(null);
+  const [height, setHeight] = useState(400);
+
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+
+    const el = ref.current;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w > 0) setHeight(Math.round(w / ratio));
+    };
+
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    window.addEventListener('orientationchange', update);
+    window.addEventListener('resize', update);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('orientationchange', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [ratio]);
+
+  return { ref, height };
+}
+
+/** Panel that renders a single metric chart at 16:9, full width of its column */
+function ChartPanel({ data, metrics, averageLabel }) {
+  const { ref, height } = useAspectHeight(16 / 9);
+
+  return (
+    <div ref={ref} className="relative rounded-lg border border-gray-100 dark:border-gray-700 p-4 md:p-6">
+      <span className="absolute right-4 top-4 md:right-6 md:top-6 text-xs md:text-sm text-gray-500 dark:text-gray-400">
+        Average: {averageLabel}
+      </span>
+      <TimeSeriesChart data={data} metrics={metrics} height={height} yDomain={[0, 100]} />
+    </div>
+  );
+}
 
 export default function JobDetails() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -129,18 +176,16 @@ export default function JobDetails() {
   const fallbackNumCpus = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const derivedSeries = timeSeriesData.map(d => {
     const nCpus = Array.isArray(d.allowed_cpus) ? d.allowed_cpus.length : fallbackNumCpus;
-    const cpuPct = nCpus > 0 ? (d.cpu_pct_sum / (nCpus * 100)) * 100 : 0;
+    const cpuPct = nCpus > 0 ? (d.system_cpu_efficiency / (nCpus * 100)) * 100 : 0;
     const memPct = d.booked_mem_bytes > 0 ? (d.rss_bytes_sum / d.booked_mem_bytes) * 100 : 0;
     return { t: d.t, cpu_eff_pct: cpuPct, mem_pct: memPct };
   });
   const avgCpu = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length) : 0;
   const avgMem = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length) : 0;
 
-  // Time series metrics configuration
-  const timeSeriesMetrics = [
-    { key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' },
-    { key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }
-  ];
+  // Single-metric configs for side-by-side charts
+  const cpuMetric = [{ key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' }];
+  const memMetric = [{ key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }];
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -173,15 +218,23 @@ export default function JobDetails() {
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
         <div className="space-y-6">
 
-          {/* Time Series Charts */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Performance Metrics</h2>
-            <div className="space-y-6">
-              <TimeSeriesChart
+          {/* Time Series Charts - side by side, each full width of its column with 16:9 */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 md:p-8 shadow-sm">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 md:mb-6">Performance Metrics</h2>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
+              {/* CPU (left) */}
+              <ChartPanel
                 data={derivedSeries}
-                metrics={timeSeriesMetrics}
-                height={300}
-                yDomain={[0, 100]}
+                metrics={cpuMetric}
+                averageLabel={`${avgCpu.toFixed(1)}%`}
+              />
+
+              {/* Memory (right) */}
+              <ChartPanel
+                data={derivedSeries}
+                metrics={memMetric}
+                averageLabel={`${avgMem.toFixed(1)}%`}
               />
             </div>
           </div>
@@ -194,38 +247,24 @@ export default function JobDetails() {
                 <label className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">Average CPU Efficiency</label>
                 <div className="relative">
                   <svg width="120" height="120" className="transform -rotate-90">
-                    {/* Background circle */}
                     <circle
-                      cx="60"
-                      cy="60"
-                      r="50"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="8"
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
                       className="opacity-20"
                     />
-                    {/* Progress circle */}
                     <circle
-                      cx="60"
-                      cy="60"
-                      r="50"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="8"
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
                       strokeDasharray={`${2 * Math.PI * 50}`}
                       strokeDashoffset={`${2 * Math.PI * 50 * (1 - avgCpu / 100)}`}
                       strokeLinecap="round"
                       className={`${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
                         avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                          'text-red-600 dark:text-red-400'
-                        }`}
+                        'text-red-600 dark:text-red-400'}`}
                     />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className={`text-2xl font-bold ${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
                       avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                        'text-red-600 dark:text-red-400'
-                      }`}>
+                      'text-red-600 dark:text-red-400'}`}>
                       {avgCpu.toFixed(1)}%
                     </span>
                   </div>
@@ -235,38 +274,24 @@ export default function JobDetails() {
                 <label className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">Average Memory Usage</label>
                 <div className="relative">
                   <svg width="120" height="120" className="transform -rotate-90">
-                    {/* Background circle */}
                     <circle
-                      cx="60"
-                      cy="60"
-                      r="50"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="8"
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
                       className="opacity-20"
                     />
-                    {/* Progress circle */}
                     <circle
-                      cx="60"
-                      cy="60"
-                      r="50"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="8"
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
                       strokeDasharray={`${2 * Math.PI * 50}`}
                       strokeDashoffset={`${2 * Math.PI * 50 * (1 - avgMem / 100)}`}
                       strokeLinecap="round"
                       className={`${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
                         avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                          'text-red-600 dark:text-red-400'
-                        }`}
+                        'text-red-600 dark:text-red-400'}`}
                     />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className={`text-2xl font-bold ${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
                       avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                        'text-red-600 dark:text-red-400'
-                      }`}>
+                      'text-red-600 dark:text-red-400'}`}>
                       {avgMem.toFixed(1)}%
                     </span>
                   </div>
