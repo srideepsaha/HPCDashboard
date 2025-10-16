@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Optional, Tuple, List, Any, Dict, Set
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Body
 from ..storage import insert_json_rows, fetch_json_rows, delete_json_row
 import json
 
@@ -96,44 +96,84 @@ def _upsert_job_summary(job_id: str) -> Dict[str, Any]:
     insert_json_rows("job_summary", [summary])
     return summary
 
-@router.post("/ingest/psutil", summary="Ingest psutil logs (JSON array or JSON Lines). Also builds per-job summaries.")
-async def ingest_psutil(request: Request):
+# Delete rows by where (loops through ids)
+def _delete_where(table: str, where_sql: str, params: list) -> int:
+    rows = fetch_json_rows(table, where_sql=where_sql, params=params, order_sql="ORDER BY id ASC")
+    deleted = 0
+    for r in rows:
+        rid = r.get("id") if isinstance(r, dict) else None
+        if rid is not None:
+            deleted += delete_json_row(table, rid)
+    return deleted
+
+@router.post("/ingest/psutil/bulk", summary="Ingest psutil logs (JSON array or JSON Lines). Also builds per-job summaries.")
+async def ingest_psutil_bulk(request: Request):
     content_type = request.headers.get("content-type", "")
-    docs: List[dict] = []
+    rows: List[dict] = []
     if "application/json" in content_type:
         payload = await request.json()
         if not isinstance(payload, list):
             raise HTTPException(400, "Expected a JSON array for application/json")
-        docs = payload
+        rows = payload
     else:
         text = (await request.body()).decode("utf-8", errors="ignore")
         lines = [ln for ln in text.splitlines() if ln.strip()]
         for ln in lines:
             try:
-                docs.append(json.loads(ln))
+                rows.append(json.loads(ln))
             except Exception:
                 try:
                     obj = json.loads(text)
                     if isinstance(obj, list):
-                        docs.extend(obj)
+                        rows.extend(obj)
                     elif isinstance(obj, dict):
-                        docs.append(obj)
+                        rows.append(obj)
                     break
                 except Exception as e:
                     raise HTTPException(400, f"Invalid JSON/JSON-Lines: {e}")
-    if not docs:
+    if not rows:
         raise HTTPException(400, "No records found")
     
-    inserted = insert_json_rows("psutil_usage", docs)
+    inserted = insert_json_rows("psutil_usage", rows)
+    # For one or multiple job_id
     job_ids: Set[str] = set()
-    for d in docs:
-        job_ids.add(d.get("job_id"))
+    for row in rows:
+        job_ids.add(row.get("job_id"))
     summaries = []
     for jid in job_ids:
         s = _upsert_job_summary(jid)
         if s:
             summaries.append(s)
     return {"ingested_samples": inserted, "summaries_rebuilt": len(summaries), "job_ids": sorted(job_ids)}
+
+# Ingest a single psutil record
+@router.post("/ingest/psutil/record", summary="Ingest ONE psutil record (object or one-element array) and update job summary")
+async def ingest_psutil_record(payload: dict | list[dict] = Body(..., media_type="application/json")):
+    # Normalize to a single dict
+    if isinstance(payload, list):
+        if len(payload) != 1:
+            raise HTTPException(400, "Provide exactly one record (or a single object, not a multi-element array)")
+        record = payload[0]
+    elif isinstance(payload, dict):
+        record = payload
+    else:
+        raise HTTPException(400, "Request body must be a JSON object or a one-element array")
+
+    job_id = record.get("job_id")
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise HTTPException(400, "Missing or invalid 'job_id' in record")
+
+    # Insert the single record
+    inserted = insert_json_rows("psutil_usage", [record])
+
+    # Rebuild the per-job summary
+    summary = _upsert_job_summary(job_id)
+
+    return {
+        "ingested_samples": inserted,
+        "job_id": job_id,
+        "summary_rebuilt": bool(summary),
+    }
 
 def _sort_items(items: List[dict], sort_by: str, sort_dir: str) -> List[dict]:
     keymap = {
@@ -199,3 +239,26 @@ def job_details(job_id: str):
     requested = {"ncpus": summary.get("req_ncpus"), "mem_bytes": summary.get("mem_req_bytes"), "wall_seconds": summary.get("req_wall_seconds")}
     used = {"cpu_pct_avg": summary.get("cpu_pct_avg"), "mem_bytes_peak": summary.get("mem_used_peak_bytes"), "wall_seconds": summary.get("runtime_seconds")}
     return {"summary": summary, "requested": requested, "used": used}
+
+# Delete a job (samples + summary)
+@router.delete("/jobs/{job_id}", summary="Delete all psutil samples and summary for a job")
+def delete_job(job_id: str):
+    if not job_id:
+        raise HTTPException(400, "job_id is required")
+
+    # Delete summary rows first (usually just one)
+    deleted_summary = _delete_where("job_summary", "data->>'job_id' = %s", [job_id])
+
+    # Delete all raw psutil samples for the job
+    deleted_samples = _delete_where("psutil_usage", "data->>'job_id' = %s", [job_id])
+
+    if deleted_summary == 0 and deleted_samples == 0:
+        raise HTTPException(404, f"No data found for job_id={job_id}")
+
+    return {
+        "job_id": job_id,
+        "deleted": {
+            "job_summary": deleted_summary,
+            "psutil_usage": deleted_samples
+        }
+    }
