@@ -98,9 +98,9 @@ def _upsert_job_summary(job_id: str) -> Dict[str, Any]:
 
 @router.post("/ingest/psutil", summary="Ingest psutil logs (JSON array or JSON Lines). Also builds per-job summaries.")
 async def ingest_psutil(request: Request):
-    ctype = request.headers.get("content-type", "")
+    content_type = request.headers.get("content-type", "")
     docs: List[dict] = []
-    if "application/json" in ctype:
+    if "application/json" in content_type:
         payload = await request.json()
         if not isinstance(payload, list):
             raise HTTPException(400, "Expected a JSON array for application/json")

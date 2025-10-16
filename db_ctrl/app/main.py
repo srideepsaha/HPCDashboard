@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers import jobs
 
-app = FastAPI(title="HPC Sprint 1 Backend", version="1.0.0")
+app = FastAPI(title="HPC Sprint 2 Backend", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
