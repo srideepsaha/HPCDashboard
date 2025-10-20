@@ -1,0 +1,63 @@
+{
+  "user_id": "ss5270",
+  "job_id": "151913322.gadi-pbs",
+  "queue": "normal-exec",
+  "job_name": "mpi_pi",
+  "project": "nf33",
+  "t_start": "2025-10-08T22:14:29+1100",
+  "t_end": "2025-10-08T22:14:47+1100",
+  "duration_sec": 18.040833155158907,
+  "samples": 36,
+  "interval_sec": 0.5,
+  "tree_pid": 1217211,
+  "allowed_cpus": [
+    36,
+    37,
+    38,
+    39
+  ],
+  "mode": "cpuacct",
+  "cpuacct_path": "/sys/fs/cgroup/cpuacct/pbspro.service/jobid/151913322.gadi-pbs",
+  "cpuset_path_used": "/sys/fs/cgroup/cpuset/pbspro.service/jobid/151913322.gadi-pbs",
+  "cpu_pct_sum_peak": 575.9392961793742,
+  "rss_bytes_peak": 558215168,
+  "rss_gb_peak": 0.5198783874511719,
+  "n_procs_peak": 10,
+  "cpu_core_seconds": 68.750367988,
+  "avg_cpu_percent_over_run": 381.0820010180091,
+  "cpu_core_seconds_by_cpu": [
+    16.988923942000003,
+    17.365787984,
+    17.368042553000002,
+    17.027613509
+  ],
+  "tree_avg_cpu_percent_by_cpu": [
+    94.16928694970996,
+    96.25823727012369,
+    96.27073430382835,
+    94.38374249434722
+  ],
+  "tree_percpu_pct_peak": [
+    141.93711219227006,
+    142.15021675727073,
+    100.10510686759567,
+    253.79032305679777
+  ],
+  "system_percpu_pct_peak": [
+    100.0,
+    100.0,
+    100.0,
+    100.0
+  ],
+  "booked_walltime": "00:10:00",
+  "booked_walltime_sec": 600,
+  "booked_mem": "4294967296b",
+  "booked_mem_bytes": 4294967296,
+  "booked_mem_gb": 4.0,
+  "notes": {
+    "method": "cgroup v1 cpuacct.usage_percpu deltas (ns) \u2192 per-CPU seconds \u2192 %",
+    "cpu_pct_sum": "Sum over job cgroup; 400% ~ 4 full CPUs on this node.",
+    "system_percpu_pct": "From psutil.cpu_times(percpu=True) deltas over the tick window.",
+    "cpuset_alignment": "allowed_cpus derived from cpuset.cpus using the SAME relative cgroup path as cpuacct."
+  }
+}
