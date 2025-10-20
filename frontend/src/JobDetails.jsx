@@ -1,0 +1,328 @@
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import TimeSeriesChart from './components/TimeSeriesChart';
+import DataTable from './components/DataTable';
+import {
+  formatBytes,
+  calculateCpuEfficiency,
+  calculateMemoryUsage,
+  processTimeSeriesData,
+  getEfficiencyColorClass,
+  formatWalltime
+} from './utils/jobMetrics';
+
+/**
+ * Hook: observe an element's content box width and return a computed height
+ * that maintains a 16:9 aspect ratio.
+ */
+function useAspectHeight(ratio = 16 / 9) {
+  const ref = useRef(null);
+  const [height, setHeight] = useState(400);
+
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+
+    const el = ref.current;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w > 0) setHeight(Math.round(w / ratio));
+    };
+
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    window.addEventListener('orientationchange', update);
+    window.addEventListener('resize', update);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('orientationchange', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [ratio]);
+
+  return { ref, height };
+}
+
+/** Panel that renders a single metric chart at 16:9, full width of its column */
+function ChartPanel({ data, metrics, averageLabel }) {
+  const { ref, height } = useAspectHeight(16 / 9);
+
+  return (
+    <div ref={ref} className="relative rounded-lg border border-gray-100 dark:border-gray-700 p-4 md:p-6">
+      <span className="absolute right-4 top-4 md:right-6 md:top-6 text-xs md:text-sm text-gray-500 dark:text-gray-400">
+        Average: {averageLabel}
+      </span>
+      <TimeSeriesChart data={data} metrics={metrics} height={height} yDomain={[0, 100]} />
+    </div>
+  );
+}
+
+export default function JobDetails() {
+  const path = typeof window !== 'undefined' ? window.location.pathname : '';
+  const jobId = path.startsWith('/job/') ? path.split('/job/')[1] : null;
+
+  const [jobData, setJobData] = useState(null);
+  const [timeSeriesData, setTimeSeriesData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const loadJobData = () => {
+      try {
+        // Try to get data from sessionStorage first (from file upload)
+        const storedData = sessionStorage.getItem(`job_data_${jobId}`);
+        if (storedData) {
+          const parsedData = JSON.parse(storedData);
+          if (Array.isArray(parsedData)) {
+            // Use as-is (already time-ordered during upload)
+            setJobData(parsedData[0]);
+            setTimeSeriesData(processTimeSeriesData(parsedData));
+          } else {
+            // Single record
+            setJobData(parsedData);
+            setTimeSeriesData(processTimeSeriesData([parsedData]));
+          }
+          setLoading(false);
+          return;
+        }
+
+        // Fallback to API if no stored data
+        const fetchJobDetails = async () => {
+          try {
+            const response = await fetch(`/api/test/search?job_id=${jobId}`);
+            if (!response.ok) {
+              throw new Error(`Failed to fetch job details: ${response.status}`);
+            }
+            const result = await response.json();
+            const jobRecords = result.results || [];
+
+            if (jobRecords.length === 0) {
+              throw new Error('Job not found');
+            }
+
+            setJobData(jobRecords[0]);
+            setTimeSeriesData(processTimeSeriesData(jobRecords));
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        fetchJobDetails();
+      } catch (err) {
+        setError('Failed to load job data');
+        setLoading(false);
+      }
+    };
+
+    if (jobId) {
+      loadJobData();
+    }
+  }, [jobId]);
+
+  const handleBackToDashboard = () => {
+    window.location.href = '/';
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600 dark:text-gray-400">Loading job details...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-red-500 text-6xl mb-4">⚠️</div>
+          <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-2">Error</h2>
+          <p className="text-gray-600 dark:text-gray-400 mb-4">{error}</p>
+          <button
+            onClick={handleBackToDashboard}
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+          >
+            Back to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!jobData) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-gray-500 text-6xl mb-4">📄</div>
+          <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-2">Job Not Found</h2>
+          <p className="text-gray-600 dark:text-gray-400 mb-4">The requested job could not be found.</p>
+          <button
+            onClick={handleBackToDashboard}
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+          >
+            Back to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Build derived series for chart and averages (per-record calculations)
+  const fallbackNumCpus = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
+  const derivedSeries = timeSeriesData.map(d => {
+    const nCpus = Array.isArray(d.allowed_cpus) ? d.allowed_cpus.length : fallbackNumCpus;
+    const cpuPct = nCpus > 0 ? (d.system_cpu_efficiency / (nCpus * 100)) * 100 : 0;
+    const memPct = d.booked_mem_bytes > 0 ? (d.rss_bytes_sum / d.booked_mem_bytes) * 100 : 0;
+    return { t: d.t, cpu_eff_pct: cpuPct, mem_pct: memPct };
+  });
+  const avgCpu = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length) : 0;
+  const avgMem = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length) : 0;
+
+  // Single-metric configs for side-by-side charts
+  const cpuMetric = [{ key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' }];
+  const memMetric = [{ key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }];
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      {/* Header */}
+      <nav className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleBackToDashboard}
+              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Job Details</h1>
+          </div>
+
+          {/* All job information in one line */}
+          <div className="flex items-center gap-6 text-sm text-gray-600 dark:text-gray-300">
+            <span>Job ID: <span className="font-mono text-gray-900 dark:text-white">{jobId}</span></span>
+            <span>User: <span className="font-mono text-gray-900 dark:text-white">{jobData.user_id}</span></span>
+            <span>Queue: <span className="text-gray-900 dark:text-white">{jobData.queue}</span></span>
+            <span>Job: <span className="text-gray-900 dark:text-white">{jobData.job_name}</span></span>
+            <span>Project: <span className="text-gray-900 dark:text-white">{jobData.project}</span></span>
+          </div>
+        </div>
+      </nav>
+
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
+        <div className="space-y-6">
+
+          {/* Time Series Charts - side by side, each full width of its column with 16:9 */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 md:p-8 shadow-sm">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 md:mb-6">Performance Metrics</h2>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
+              {/* CPU (left) */}
+              <ChartPanel
+                data={derivedSeries}
+                metrics={cpuMetric}
+                averageLabel={`${avgCpu.toFixed(1)}%`}
+              />
+
+              {/* Memory (right) */}
+              <ChartPanel
+                data={derivedSeries}
+                metrics={memMetric}
+                averageLabel={`${avgMem.toFixed(1)}%`}
+              />
+            </div>
+          </div>
+
+          {/* Averages */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Overall Averages</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="flex flex-col items-center">
+                <label className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">Average CPU Efficiency</label>
+                <div className="relative">
+                  <svg width="120" height="120" className="transform -rotate-90">
+                    <circle
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
+                      className="opacity-20"
+                    />
+                    <circle
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
+                      strokeDasharray={`${2 * Math.PI * 50}`}
+                      strokeDashoffset={`${2 * Math.PI * 50 * (1 - avgCpu / 100)}`}
+                      strokeLinecap="round"
+                      className={`${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
+                        avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                        'text-red-600 dark:text-red-400'}`}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className={`text-2xl font-bold ${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
+                      avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                      'text-red-600 dark:text-red-400'}`}>
+                      {avgCpu.toFixed(1)}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col items-center">
+                <label className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">Average Memory Usage</label>
+                <div className="relative">
+                  <svg width="120" height="120" className="transform -rotate-90">
+                    <circle
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
+                      className="opacity-20"
+                    />
+                    <circle
+                      cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="8"
+                      strokeDasharray={`${2 * Math.PI * 50}`}
+                      strokeDashoffset={`${2 * Math.PI * 50 * (1 - avgMem / 100)}`}
+                      strokeLinecap="round"
+                      className={`${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
+                        avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                        'text-red-600 dark:text-red-400'}`}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className={`text-2xl font-bold ${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
+                      avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                      'text-red-600 dark:text-red-400'}`}>
+                      {avgMem.toFixed(1)}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Raw Data Table */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Uploaded Data</h2>
+            <DataTable rows={timeSeriesData} />
+          </div>
+
+          {/* Actions */}
+          <div className="flex justify-end space-x-3">
+            <button
+              onClick={handleBackToDashboard}
+              className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 rounded-md"
+            >
+              Back to Dashboard
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+            >
+              Print Details
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
