@@ -41,17 +41,23 @@ def _mem_select_rows(table: str, where_sql: str = "", params: List[Any] | Tuple[
         pi = 0
         for cond in parts:
             if "data->>%s ILIKE %s" in cond:
-                key = params[pi]; like = params[pi+1]; pi += 2
+                key = params[pi]
+                like = params[pi + 1]
+                pi += 2
                 needle = str(like).strip("%").lower()
                 rows = [r for r in rows if needle in str(r["data"].get(key, "")).lower()]
             elif "data->>%s = %s" in cond:
-                key = params[pi]; val = params[pi+1]; pi += 2
+                key = params[pi]
+                val = params[pi + 1]
+                pi += 2
                 rows = [r for r in rows if str(r["data"].get(key)) == str(val)]
             elif "(data->>'t')::double precision >=" in cond:
-                bound = float(params[pi]); pi += 1
+                bound = float(params[pi])
+                pi += 1
                 rows = [r for r in rows if float(r["data"].get("t", float("-inf"))) >= bound]
             elif "(data->>'t')::double precision <=" in cond:
-                bound = float(params[pi]); pi += 1
+                bound = float(params[pi])
+                pi += 1
                 rows = [r for r in rows if float(r["data"].get("t", float("inf"))) <= bound]
 
     if order_sql == "ORDER BY id DESC":
@@ -153,4 +159,3 @@ def delete_json_row(table: str, row_id: int) -> int:
 
 def count_rows(table: str) -> int:
     return _mem_count_rows(table) if MEMORY_MODE else _pg_count_rows(table)
-

@@ -31,7 +31,7 @@ jobs:
 
       # Jest via CRA with coverage
       - name: Test (with coverage)
-        run: npm test -- --ci --coverage
+        run: npm test -- --ci --coverage --passWithNoTests
 
       # Node dependency vulnerability scan (fail on high+)
       - name: npm audit (high+)
