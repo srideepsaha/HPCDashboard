@@ -455,3 +455,30 @@ LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
 GROUP BY u.user_id, j.job_id, j.project, j.booked_mem_gbyte_display, j.booked_walltime_display, j.status
 ORDER BY u.user_id, j.job_id;
 
+CREATE OR REPLACE VIEW vw_normalization_perjob AS
+SELECT
+    j.job_id,
+    u.user_id,
+    pl.t AS log_time,
+    
+    -- Per-job normalized metrics
+    (pl.cpu_pct_sum / (pl.n_procs * 100.0)) AS cpu_efficiency_ratio,
+    (pl.rss_bytes_sum::DOUBLE PRECISION / j.booked_mem_byte) AS mem_utilization_ratio,
+    CASE 
+        WHEN j.end_t IS NOT NULL THEN EXTRACT(EPOCH FROM (j.end_t - j.start_t)) / j.booked_walltime_sec
+        ELSE NULL
+    END AS walltime_utilization,
+    
+    -- CPU load balance (std deviation across allowed cores)
+    (
+        SELECT STDDEV(lc.system_pct)
+        FROM hpc_log_cpu lc
+        WHERE lc.lid = pl.lid
+    ) AS cpu_load_balance,
+    
+    pl.n_procs,
+    j.booked_mem_byte,
+    j.booked_walltime_sec
+FROM hpc_job j
+JOIN hpc_user u ON u.uid = j.uid
+JOIN hpc_psutil_log pl ON pl.jid = j.jid;
