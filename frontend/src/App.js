@@ -5,10 +5,13 @@ import DashboardHome from './DashboardHome';
 import Profile from './Profile';
 import JobDetails from './JobDetails';
 import './App.css';
+import { useClerk, SignedIn } from '@clerk/clerk-react';
 
 function App() {
   // Simple path-based routing without react-router
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const { signOut } = useClerk();
+
   if (path === '/signup') {
     return <SignUp />;
   }
@@ -33,6 +36,14 @@ function App() {
     window.location.href = '/signup';
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } finally {
+      window.location.href = '/signin';
+    }
+  };
+
   return (
     <main className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
       <section
@@ -50,6 +61,17 @@ function App() {
           </header>
 
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
+            {/* Show Sign out only when signed in */}
+            <SignedIn>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium border border-gray-300 bg-white text-gray-800 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-800"
+              >
+                Sign Out
+              </button>
+            </SignedIn>
+
             <button
               type="button"
               onClick={handleSignUp}

@@ -1,5 +1,7 @@
 import React from 'react';
-import { postSignup } from './authApi';
+import { useSignUp, useClerk, useAuth } from '@clerk/clerk-react';
+// keep if you want to ping your backend after signup
+// import { postSignup } from './authApi';
 
 function validateUsername(value) {
   return /^[a-zA-Z0-9_]{3,20}$/.test(value);
@@ -17,7 +19,12 @@ function getPasswordStrength(value) {
 }
 
 export default function SignUp() {
-  const [fullName, setFullName] = React.useState('');
+  const { isLoaded, signUp } = useSignUp();
+  const { setActive, signOut } = useClerk();
+  const { isSignedIn } = useAuth();
+
+  const [firstName, setFirstName] = React.useState('');
+  const [lastName, setLastName] = React.useState('');
   const [username, setUsername] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
@@ -31,11 +38,21 @@ export default function SignUp() {
 
   const strength = getPasswordStrength(password);
 
+  // If already signed in, send them to dashboard (prevents "session already exists")
+  React.useEffect(() => {
+    if (isSignedIn) {
+      window.location.href = '/dashboard';
+    }
+  }, [isSignedIn]);
+
   const validate = () => {
     const newErrors = {};
-    if (!fullName.trim()) newErrors.fullName = 'Full name is required';
+    if (!firstName.trim()) newErrors.firstName = 'First name is required';
+    if (!lastName.trim()) newErrors.lastName = 'Last name is required';
     if (!username.trim()) newErrors.username = 'Username is required';
-    else if (!validateUsername(username)) newErrors.username = 'Username must be 3-20 characters, letters, numbers, and underscores only';
+    else if (!validateUsername(username))
+      newErrors.username =
+        'Username must be 3-20 characters, letters, numbers, and underscores only';
     if (!password) newErrors.password = 'Password is required';
     else if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
       newErrors.password = '8+ chars, with letters and a number';
@@ -51,22 +68,63 @@ export default function SignUp() {
     e.preventDefault();
     setServerMessage(null);
     if (!validate()) return;
+
+    if (!isLoaded) {
+      setServerMessage({ type: 'error', text: 'Authentication not ready yet, please try again.' });
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await postSignup({ fullName, username, password });
-      setServerMessage({ type: 'success', text: 'Account created. Redirecting...' });
-      setTimeout(() => {
-        // Redirect stub
+      // Create user with username + password and separate first/last name
+      const result = await signUp.create({
+        username,
+        password,
+        firstName,
+        lastName,
+      });
+
+      if (result.status === 'complete') {
+        await setActive({ session: result.createdSessionId });
+
+        // OPTIONAL: tell your backend you have a new user
+        // await postSignup({ firstName, lastName, username });
+
         window.location.href = '/dashboard';
-      }, 800);
+        return;
+      }
+
+      setServerMessage({
+        type: 'error',
+        text: 'Additional verification required. Please complete the next steps.',
+      });
     } catch (err) {
-      setServerMessage({ type: 'error', text: err?.message || 'Signup failed' });
+      const msg =
+        (err?.errors && err.errors.map((e) => e.message).join(' | ')) ||
+        err?.message ||
+        'Signup failed';
+
+      if (msg.toLowerCase().includes('session already exists')) {
+        setServerMessage({
+          type: 'error',
+          text: 'You are already signed in. Continue to dashboard or sign out to create a new account.',
+        });
+      } else {
+        setServerMessage({ type: 'error', text: msg });
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
-  const disabled = submitting || !fullName || !username || !password || !confirmPassword || !agree;
+  const disabled =
+    submitting ||
+    !firstName ||
+    !lastName ||
+    !username ||
+    !password ||
+    !confirmPassword ||
+    !agree;
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -74,66 +132,141 @@ export default function SignUp() {
         <div className="rounded-2xl border border-gray-200/70 bg-white/90 backdrop-blur shadow-xl p-6 sm:p-8 dark:bg-gray-800/80 dark:border-gray-700">
           <header className="mb-6 text-center">
             <h1 className="text-2xl sm:text-3xl font-semibold">Create your account</h1>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Manage your HPC jobs and resources efficiently.</p>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+              Manage your HPC jobs and resources efficiently.
+            </p>
           </header>
 
           {serverMessage && (
-            <div className={"mb-4 text-sm rounded-md p-3 " + (serverMessage.type === 'error' ? 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-200' : 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-200')}>
+            <div
+              className={
+                'mb-4 text-sm rounded-md p-3 ' +
+                (serverMessage.type === 'error'
+                  ? 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-200'
+                  : 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-200')
+              }
+            >
               {serverMessage.text}
+              {serverMessage.type === 'error' &&
+                serverMessage.text.toLowerCase().includes('already signed in') && (
+                  <div className="mt-3 flex gap-2">
+                    <a href="/dashboard" className="underline text-blue-600">
+                      Go to dashboard
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => signOut().then(() => window.location.reload())}
+                      className="text-blue-600 underline"
+                    >
+                      Use another account (sign out)
+                    </button>
+                  </div>
+                )}
             </div>
           )}
 
           <form onSubmit={onSubmit} className="space-y-4" noValidate>
-            <div>
-              <label htmlFor="fullName" className="block text-sm font-medium">Full name</label>
-              <input
-                id="fullName"
-                name="fullName"
-                type="text"
-                autoComplete="name"
-                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.fullName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'}`}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
-              {errors.fullName && <p className="mt-1 text-xs text-red-600">{errors.fullName}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="firstName" className="block text-sm font-medium">
+                  First name
+                </label>
+                <input
+                  id="firstName"
+                  name="firstName"
+                  type="text"
+                  autoComplete="given-name"
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.firstName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+                {errors.firstName && <p className="mt-1 text-xs text-red-600">{errors.firstName}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="lastName" className="block text-sm font-medium">
+                  Last name
+                </label>
+                <input
+                  id="lastName"
+                  name="lastName"
+                  type="text"
+                  autoComplete="family-name"
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.lastName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+                {errors.lastName && <p className="mt-1 text-xs text-red-600">{errors.lastName}</p>}
+              </div>
             </div>
 
             <div>
-              <label htmlFor="username" className="block text-sm font-medium">Username</label>
+              <label htmlFor="username" className="block text-sm font-medium">
+                Username
+              </label>
               <input
                 id="username"
                 name="username"
                 type="text"
                 autoComplete="username"
-                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'}`}
+                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                  errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                }`}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                onBlur={() => { if (username && !validateUsername(username)) setErrors((p) => ({ ...p, username: 'Username must be 3-20 characters, letters, numbers, and underscores only' })); }}
+                onBlur={() => {
+                  if (username && !validateUsername(username))
+                    setErrors((p) => ({
+                      ...p,
+                      username:
+                        'Username must be 3-20 characters, letters, numbers, and underscores only',
+                    }));
+                }}
               />
               {errors.username && <p className="mt-1 text-xs text-red-600">{errors.username}</p>}
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium">Password</label>
+              <label htmlFor="password" className="block text-sm font-medium">
+                Password
+              </label>
               <div className="mt-1 relative">
                 <input
                   id="password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
-                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'}`}
+                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 <div className="absolute inset-y-0 right-2 flex items-center gap-2">
-                  <button type="button" onClick={() => setShowPassword((v) => !v)} className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+                  >
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
                 </div>
               </div>
               <div className="mt-2 flex items-center justify-between text-xs">
                 <span className="text-gray-600 dark:text-gray-300">Strength:</span>
-                <span className={strength === 'strong' ? 'text-green-600' : strength === 'okay' ? 'text-yellow-600' : 'text-red-600'}>
+                <span
+                  className={
+                    strength === 'strong'
+                      ? 'text-green-600'
+                      : strength === 'okay'
+                      ? 'text-yellow-600'
+                      : 'text-red-600'
+                  }
+                >
                   {strength}
                 </span>
               </div>
@@ -141,31 +274,54 @@ export default function SignUp() {
             </div>
 
             <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium">Confirm password</label>
+              <label htmlFor="confirmPassword" className="block text-sm font-medium">
+                Confirm password
+              </label>
               <div className="mt-1 relative">
                 <input
                   id="confirmPassword"
                   name="confirmPassword"
                   type={showConfirm ? 'text' : 'password'}
                   autoComplete="new-password"
-                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.confirmPassword ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'}`}
+                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.confirmPassword ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                 />
                 <div className="absolute inset-y-0 right-2 flex items-center gap-2">
-                  <button type="button" onClick={() => setShowConfirm((v) => !v)} className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+                  >
                     {showConfirm ? 'Hide' : 'Show'}
                   </button>
                 </div>
               </div>
-              {errors.confirmPassword && <p className="mt-1 text-xs text-red-600">{errors.confirmPassword}</p>}
+              {errors.confirmPassword && (
+                <p className="mt-1 text-xs text-red-600">{errors.confirmPassword}</p>
+              )}
             </div>
 
             <div className="pt-2">
               <label className="inline-flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-700" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-700"
+                  checked={agree}
+                  onChange={(e) => setAgree(e.target.checked)}
+                />
                 <span>
-                  I agree to the <a className="underline hover:text-blue-600" href="#">Terms</a> and <a className="underline hover:text-blue-600" href="#">Privacy Policy</a>.
+                  I agree to the{' '}
+                  <a className="underline hover:text-blue-600" href="#">
+                    Terms
+                  </a>{' '}
+                  and{' '}
+                  <a className="underline hover:text-blue-600" href="#">
+                    Privacy Policy
+                  </a>
+                  .
                 </span>
               </label>
               {errors.agree && <p className="mt-1 text-xs text-red-600">{errors.agree}</p>}
@@ -174,14 +330,37 @@ export default function SignUp() {
             <button
               type="submit"
               disabled={disabled}
-              className={`w-full mt-2 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white disabled:opacity-60 disabled:cursor-not-allowed dark:focus-visible:ring-offset-gray-800 ${submitting ? 'cursor-wait' : ''}`}
+              className={`w-full mt-2 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white disabled:opacity-60 disabled:cursor-not-allowed dark:focus-visible:ring-offset-gray-800 ${
+                submitting ? 'cursor-wait' : ''
+              }`}
             >
               {submitting ? 'Creating...' : 'Create account'}
             </button>
 
+            {/* Helper when already signed in */}
+            {isSignedIn && (
+              <div className="mt-4 text-center text-sm">
+                Already signed in.{' '}
+                <a href="/dashboard" className="text-blue-600 underline">
+                  Go to dashboard
+                </a>{' '}
+                or{' '}
+                <button
+                  type="button"
+                  className="text-blue-600 underline"
+                  onClick={() => signOut().then(() => window.location.reload())}
+                >
+                  use another account
+                </button>
+                .
+              </div>
+            )}
 
             <p className="mt-4 text-center text-sm text-gray-600 dark:text-gray-300">
-              Already have an account? <a href="/signin" className="font-medium text-blue-600 hover:underline">Sign in</a>
+              Already have an account?{' '}
+              <a href="/signin" className="font-medium text-blue-600 hover:underline">
+                Sign in
+              </a>
             </p>
           </form>
         </div>
@@ -189,5 +368,3 @@ export default function SignUp() {
     </main>
   );
 }
-
-
