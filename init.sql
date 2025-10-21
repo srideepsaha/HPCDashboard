@@ -358,6 +358,11 @@ GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project,
          j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_gbyte_display
 ORDER BY pl.t;
 
+CREATE TRIGGER redistribute_job_insert_buffer_trigger
+BEFORE INSERT ON job_insert_buffer
+FOR EACH ROW
+EXECUTE FUNCTION redistribute_job_insert_buffer();
+
 CREATE OR REPLACE FUNCTION delete_job_data(p_job_id TEXT)
 RETURNS VOID AS $$
 DECLARE
@@ -391,7 +396,7 @@ BEGIN
     WHERE jid = v_jid;
 
     -- dirty remove all from job_insert_buffer, for now
-    delete from job_insert_buffer;
+    DELETE FROM job_insert_buffer;
 
     RAISE NOTICE 'Deleted all data for job_id %', p_job_id;
 END;
