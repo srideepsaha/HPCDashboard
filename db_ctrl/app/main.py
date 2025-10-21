@@ -10,6 +10,10 @@ app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
 )
 
+@app.get("/health")
+def health():
+    return {"ok": True}
+
 # Routers
 app.include_router(core.router)
 app.include_router(test.router)
