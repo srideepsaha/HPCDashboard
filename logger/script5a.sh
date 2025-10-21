@@ -69,6 +69,11 @@ fi
 PSU_LOG="$PBS_O_WORKDIR/psutil_${PBS_JOBID}.log"
 PSU_SUM="$PBS_O_WORKDIR/psutil_${PBS_JOBID}.summary.json"
 
+# ---- add initial job_start event ----
+printf '{"event":"job_start","user_id":"%s","job_id":"%s","queue":"%s","job_name":"%s","project":"%s","booked_walltime":"%s","booked_mem":"%s","t":%.3f}\n' \
+       "$USER" "$PBS_JOBID" "$QUEUE" "$JOB_NAME" "$PROJECT" "$BOOKED_WALLTIME" "$BOOKED_MEM" "$(date +%s.%3N)" > "$PSU_LOG"
+echo "Prepended job_start event → $PSU_LOG"
+
 python3 new_psutil.py \
   --tree-pid $$ \
   --interval 0.5 \

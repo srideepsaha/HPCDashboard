@@ -1,47 +1,47 @@
 {
   "user_id": "ss5270",
-  "job_id": "151913322.gadi-pbs",
+  "job_id": "152888552.gadi-pbs",
   "queue": "normal-exec",
   "job_name": "mpi_pi",
   "project": "nf33",
-  "t_start": "2025-10-08T22:14:29+1100",
-  "t_end": "2025-10-08T22:14:47+1100",
-  "duration_sec": 18.040833155158907,
-  "samples": 36,
+  "t_start": "2025-10-20T17:54:21+1100",
+  "t_end": "2025-10-20T17:54:40+1100",
+  "duration_sec": 18.533509789034724,
+  "samples": 37,
   "interval_sec": 0.5,
-  "tree_pid": 1217211,
+  "tree_pid": 1304968,
   "allowed_cpus": [
+    25,
+    27,
     36,
-    37,
-    38,
-    39
+    37
   ],
   "mode": "cpuacct",
-  "cpuacct_path": "/sys/fs/cgroup/cpuacct/pbspro.service/jobid/151913322.gadi-pbs",
-  "cpuset_path_used": "/sys/fs/cgroup/cpuset/pbspro.service/jobid/151913322.gadi-pbs",
-  "cpu_pct_sum_peak": 575.9392961793742,
-  "rss_bytes_peak": 558215168,
-  "rss_gb_peak": 0.5198783874511719,
-  "n_procs_peak": 10,
-  "cpu_core_seconds": 68.750367988,
-  "avg_cpu_percent_over_run": 381.0820010180091,
+  "cpuacct_path": "/sys/fs/cgroup/cpuacct/pbspro.service/jobid/152888552.gadi-pbs",
+  "cpuset_path_used": "/sys/fs/cgroup/cpuset/pbspro.service/jobid/152888552.gadi-pbs",
+  "cpu_pct_sum_peak": 584.0907978116583,
+  "rss_bytes_peak": 557604864,
+  "rss_gb_peak": 0.5193099975585938,
+  "n_procs_peak": 9,
+  "cpu_core_seconds": 69.61221832500001,
+  "avg_cpu_percent_over_run": 375.6019184568365,
   "cpu_core_seconds_by_cpu": [
-    16.988923942000003,
-    17.365787984,
-    17.368042553000002,
-    17.027613509
+    17.588169899,
+    17.204108373,
+    17.610215288,
+    17.209724765000004
   ],
   "tree_avg_cpu_percent_by_cpu": [
-    94.16928694970996,
-    96.25823727012369,
-    96.27073430382835,
-    94.38374249434722
+    94.89929376143297,
+    92.8270390704881,
+    95.0182425695699,
+    92.85734305534544
   ],
   "tree_percpu_pct_peak": [
-    141.93711219227006,
-    142.15021675727073,
-    100.10510686759567,
-    253.79032305679777
+    141.87352953909001,
+    239.90256713287877,
+    100.12192713172287,
+    141.93280749392045
   ],
   "system_percpu_pct_peak": [
     100.0,

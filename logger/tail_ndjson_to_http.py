@@ -184,21 +184,7 @@ def tail():
 
         system_cpu_efficiency = obj.get("system_cpu_efficiency")
 
-        buffer.append({
-            "job_id": job_id,
-            "user_id": user_id,
-            "hostname": hostname,
-            "source_file": args.source_name or os.path.basename(args.file),
-            "row_ts": row_ts,
-            # promoted fields for convenience/queries:
-            "booked_walltime": booked_walltime,
-            "booked_walltime_sec": booked_walltime_sec,
-            "booked_mem": booked_mem,
-            "booked_mem_bytes": booked_mem_bytes,
-            "system_cpu_efficiency": system_cpu_efficiency,
-            # full original row:
-            "payload": obj,
-        })
+        buffer.append(obj)
 
         if args.idle_exit_seconds:
             idle_deadline = time.time() + args.idle_exit_seconds

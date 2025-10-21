@@ -270,6 +270,7 @@ def main() -> int:
 
     # Compute mem bytes from string once
     booked_mem_bytes = parse_mem_to_bytes(args.booked_mem)
+    booked_mem_gb = (booked_mem_bytes / (1024 ** 3)) if booked_mem_bytes else 0.0
 
     # Discover cpuacct cgroup (hard fail if missing)
     cpuacct_path = find_cpuacct_cgroup_for_self()
@@ -432,9 +433,6 @@ def main() -> int:
                 # PBS/job/user metadata
                 "user_id": args.user_id,
                 "job_id": args.job_id,
-                "queue": args.queue,
-                "job_name": args.job_name,
-                "project": args.project,
 
                 "t": time.time(),
                 "allowed_cpus": allowed_cpus,
@@ -444,12 +442,6 @@ def main() -> int:
                 "system_percpu_pct": [round(x, 1) for x in system_percpu_pct],
                 "tree_percpu_pct": [round(x, 1) for x in tree_percpu_pct],
                 "system_cpu_efficiency": system_cpu_efficiency,
-
-                # booked resources per record
-                "booked_walltime": booked_walltime,
-                "booked_walltime_sec": booked_walltime_sec,
-                "booked_mem": args.booked_mem,
-                "booked_mem_bytes": booked_mem_bytes,
             }
 
             print(json.dumps(rec), file=f, flush=True)
