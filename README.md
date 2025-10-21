@@ -160,4 +160,15 @@ location /api/ {
 
 ---
 
+## 🔐 Authentication (Frontend Only)
+
+The frontend uses [Clerk](https://clerk.com) for user management — no backend auth yet.
+
+### Flow
+1. **Sign Up** → Creates a new Clerk user account  
+2. **Sign In** → Authenticates and stores a session  
+3. **Return to Homepage (`/`)** → Displays a **Sign Out** button
+
+---
+
 **Author:** HPC Sprint 1 Team – COMP9900 (H18F Bread)
