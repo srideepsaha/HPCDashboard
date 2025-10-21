@@ -7,9 +7,31 @@ from ..storage import insert_json_rows, fetch_json_rows, update_json_row, delete
 
 router = APIRouter(prefix="/test", tags=["test"])
 
+# existing route
 @router.get("")
 def list_all():
-    return {"test": fetch_json_rows("test")}
+    return {"job_insert_buffer": fetch_json_rows("job_insert_buffer")}
+
+# new routes for your four tables
+@router.get("/user")
+def list_all_user():
+    rows = fetch_json_rows("hpc_user")
+    return {"hpc_user": rows}
+
+@router.get("/job")
+def list_all_job():
+    rows = fetch_json_rows("hpc_job")
+    return {"hpc_job": rows}
+
+@router.get("/joblog")
+def list_all_log():
+    rows = fetch_json_rows("hpc_psutil_log")
+    return {"hpc_psutil_log": rows}
+
+@router.get("/joblogcpu")
+def list_all_cpu():
+    rows = fetch_json_rows("hpc_log_cpu")
+    return {"hpc_log_cpu": rows}
 
 # Search. Usage: /test/search?status=active&type=admin or just /test/search for all
 @router.get("/search")
@@ -17,7 +39,7 @@ def search_test(request: Request):
     params: Dict[str, str] = dict(request.query_params)
 
     if not params:
-        return {"results": fetch_json_rows("test")}
+        return {"results": fetch_json_rows("job_insert_buffer")}
     else: 
         conditions = []
         values = []
@@ -26,7 +48,7 @@ def search_test(request: Request):
             values.extend([key, value])
 
         where_clause = " AND ".join(conditions)
-        return {"results": fetch_json_rows("test", where_sql=where_clause, params=values)}
+        return {"results": fetch_json_rows("job_insert_buffer", where_sql=where_clause, params=values)}
 
 # Pattern search. Usage: /test/search?status=ac%ve&type=ad_in
 @router.get("/psearch")
@@ -34,7 +56,7 @@ def psearch_test(request: Request):
     params: Dict[str, str] = dict(request.query_params)
 
     if not params:
-        return {"results": fetch_json_rows("test")}
+        return {"results": fetch_json_rows("job_insert_buffer")}
     else:
         conditions = []
         values = []
@@ -43,12 +65,12 @@ def psearch_test(request: Request):
             values.extend([key, f"%{value}%"])
 
         where_clause = " AND ".join(conditions)
-        return {"results": fetch_json_rows("test", where_sql=where_clause, params=values)}
+        return {"results": fetch_json_rows("job_insert_buffer", where_sql=where_clause, params=values)}
 
 @router.post("")
 async def insert_test(request: Request):
     payload = await request.json()  # Get JSON body from request
-    insert_json_rows("test", [payload])
+    insert_json_rows("job_insert_buffer", [payload])
     return {"status": "inserted", "data": payload}
 
 @router.post("/bulk")
@@ -66,19 +88,19 @@ async def bulk_insert(request: Request):
         except Exception as e:
             raise HTTPException(400, f"Invalid JSON or NDJSON format: {str(e)}")
  
-    count = insert_json_rows("test", payload)
+    count = insert_json_rows("job_insert_buffer", payload)
     return {"status": "bulk inserted", "count": count}
     
 
 @router.put("/{item_id}")
 async def update_test(item_id: int, request: Request):
     payload = await request.json()
-    ok = update_json_row("test", item_id, payload)
+    ok = update_json_row("job_insert_buffer", item_id, payload)
     if not ok:
         raise HTTPException(404, "Row not found")
     return {"status": "updated", "id": item_id, "new_data": payload}
 
 @router.delete("/{item_id}")
-def delete_test(item_id: int):
-    removed = delete_json_row("test", item_id)
+def delete_test(item_id: str):
+    removed = delete_json_row("job_insert_buffer", item_id)
     return {"status": "deleted", "id": item_id, "removed": removed}

@@ -32,4 +32,4 @@ def version():
 
 @router.get("/stats")
 def stats():
-    return {"total_test": count_rows("test")}
+    return {"total_test": count_rows("job_insert_buffer")}

@@ -117,11 +117,11 @@ def _pg_update_row(table: str, row_id: int, data: dict) -> bool:
         cur.close()
         conn.close()
 
-def _pg_delete_row(table: str, row_id: int) -> int:
+def _pg_delete_row(table: str, job_id: str) -> int:
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute(f"DELETE FROM {table} WHERE id = %s;", [row_id])
+        cur.execute(f"SELECT delete_job_data(%s);", [job_id])
         conn.commit()
         return cur.rowcount
     finally:
