@@ -175,6 +175,13 @@ BEGIN
 
         -- job_start: insert job record
         IF evt = 'job_start' THEN
+
+            SELECT jid INTO v_jid FROM hpc_job WHERE job_id = j->>'job_id';
+            IF v_jid IS NOT NULL THEN
+                RAISE NOTICE 'Job % already exists, skipping job_start.', j->>'job_id';
+                CONTINUE;
+            END IF;
+
             walltime_sec := (split_part(j->>'booked_walltime', ':', 1)::int * 3600) +
                             (split_part(j->>'booked_walltime', ':', 2)::int * 60) +
                             (split_part(j->>'booked_walltime', ':', 3)::int);
@@ -206,13 +213,24 @@ BEGIN
             UPDATE hpc_job
             SET su_actual = (j->>'su_actual')::DOUBLE PRECISION,
                 end_t = to_timestamp((j->>'t')::DOUBLE PRECISION),
+                status = 'completed',
                 last_modify_on = NOW()
             WHERE job_id = j->>'job_id';
 
         -- job_log: insert psutil and CPU logs
         ELSE
             -- get job id
-            SELECT jid INTO v_jid FROM hpc_job WHERE job_id = j->>'job_id';
+            SELECT jid, status INTO v_jid, evt FROM hpc_job WHERE job_id = j->>'job_id';
+
+            IF v_jid IS NULL THEN
+                RAISE NOTICE 'Skipping log: job_id % does not exist yet.', j->>'job_id';
+                CONTINUE;
+            END IF;
+
+            IF evt = 'completed' THEN
+                RAISE NOTICE 'Skipping log: job_id % is already completed.', j->>'job_id';
+                CONTINUE;
+            END IF;
 
             -- insert psutil log
             INSERT INTO hpc_psutil_log (
@@ -265,6 +283,11 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE TRIGGER redistribute_job_insert_buffer_trigger
+BEFORE INSERT ON job_insert_buffer
+FOR EACH ROW
+EXECUTE FUNCTION redistribute_job_insert_buffer();
+
 CREATE OR REPLACE FUNCTION delete_job_data(p_job_id TEXT)
 RETURNS VOID AS $$
 DECLARE
@@ -290,12 +313,12 @@ BEGIN
     DELETE FROM hpc_psutil_log
     WHERE jid = v_jid;
 
-    -- Optionally delete from other job-related tables if needed
-    -- DELETE FROM some_other_table WHERE jid = v_jid;
-
     -- Finally, delete the job itself
     DELETE FROM hpc_job
     WHERE jid = v_jid;
+
+    -- dirty remove all from job_insert_buffer, for now
+    DELETE FROM job_insert_buffer;
 
     RAISE NOTICE 'Deleted all data for job_id %', p_job_id;
 END;
@@ -329,14 +352,13 @@ GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project,
 ORDER BY pl.t;
 
 CREATE OR REPLACE VIEW vw_job_detail_json AS
-SELECT
-    jsonb_build_object(
+SELECT jsonb_build_object(
         'user_id', u.user_id,
         'job_id', j.job_id,
         'queue', j.queue,
         'job_name', j.job_name,
         'project', j.project,
-        't', EXTRACT(EPOCH FROM pl.t),
+        't', to_char(pl.t, 'YYYY-MM-DD"T"HH24:MI:SS.US'), -- ISO timestamp string
         'allowed_cpus', array_agg(lc.allowed_cpu ORDER BY lc.allowed_cpu),
         'cpu_pct_sum', pl.cpu_pct_sum,
         'rss_bytes_sum', pl.rss_bytes_sum,
@@ -347,7 +369,7 @@ SELECT
         'booked_walltime', j.booked_walltime_display,
         'booked_walltime_sec', j.booked_walltime_sec,
         'booked_mem_bytes', j.booked_mem_gbyte_display * 1024 * 1024 * 1024
-    ) AS job_snapshot
+    )
 FROM hpc_job j
 JOIN hpc_user u ON u.uid = j.uid
 JOIN hpc_psutil_log pl ON pl.jid = j.jid
@@ -358,46 +380,78 @@ GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project,
          j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_gbyte_display
 ORDER BY pl.t;
 
-CREATE TRIGGER redistribute_job_insert_buffer_trigger
-BEFORE INSERT ON job_insert_buffer
-FOR EACH ROW
-EXECUTE FUNCTION redistribute_job_insert_buffer();
+CREATE OR REPLACE VIEW vw_user_summary AS
+WITH log_agg AS (
+    SELECT
+        jid,
+        AVG(system_cpu_efficiency_display) AS avg_cpu_efficiency
+    FROM hpc_psutil_log
+    GROUP BY jid
+)
+SELECT
+    u.user_id,
+    COUNT(DISTINCT j.jid) AS total_jobs,
+    COUNT(DISTINCT CASE WHEN j.status = 'active' THEN j.jid END) AS total_active_jobs,
+    AVG(la.avg_cpu_efficiency) AS avg_cpu_efficiency,
+    AVG(j.booked_mem_gbyte_display) AS avg_mem_gbyte
+FROM hpc_user u
+LEFT JOIN hpc_job j ON j.uid = u.uid
+LEFT JOIN log_agg la ON la.jid = j.jid
+GROUP BY u.user_id;
 
-CREATE OR REPLACE FUNCTION delete_job_data(p_job_id TEXT)
-RETURNS VOID AS $$
-DECLARE
-    v_jid INTEGER;
-BEGIN
-    -- Get the internal job ID
-    SELECT jid INTO v_jid
-    FROM hpc_job
-    WHERE job_id = p_job_id;
+CREATE EXTENSION IF NOT EXISTS tablefunc;
 
-    IF v_jid IS NULL THEN
-        RAISE NOTICE 'Job ID % not found', p_job_id;
-        RETURN;
-    END IF;
+CREATE OR REPLACE VIEW vw_cpu_efficiency_last7d AS
+SELECT *
+FROM crosstab(
+    $$
+    SELECT
+        u.user_id AS row_id,
+        TRIM(TO_CHAR(pl.t::date, 'Dy')) AS day_name,
+        AVG(pl.system_cpu_efficiency_display) AS avg_cpu
+    FROM hpc_user u
+    JOIN hpc_job j ON j.uid = u.uid
+    JOIN hpc_psutil_log pl ON pl.jid = j.jid
+    WHERE pl.t >= CURRENT_DATE - INTERVAL '6 days'
+    GROUP BY u.user_id, pl.t::date
+    ORDER BY u.user_id, pl.t::date
+    $$,
+    $$ VALUES ('Wed'),('Thu'),('Fri'),('Sat'),('Sun'),('Mon'),('Tue') $$
+) AS ct(
+    row_id text,
+    wed double precision,
+    thu double precision,
+    fri double precision,
+    sat double precision,
+    sun double precision,
+    mon double precision,
+    tue double precision
+);
 
-    -- Delete CPU logs first (dependent on psutil_log)
-    DELETE FROM hpc_log_cpu
-    WHERE lid IN (
-        SELECT lid FROM hpc_psutil_log WHERE jid = v_jid
-    );
+CREATE OR REPLACE VIEW vw_mem_ratio_last7d AS
+SELECT
+    u.user_id,
+    date_trunc('hour', pl.t) + INTERVAL '1 hour' * (EXTRACT(hour FROM pl.t)::int % 2) AS time_bin_2h,
+    SUM(pl.rss_bytes_sum_gbyte_display) / SUM(j.booked_mem_gbyte_display) AS mem_ratio
+FROM hpc_user u
+JOIN hpc_job j ON j.uid = u.uid
+JOIN hpc_psutil_log pl ON pl.jid = j.jid
+WHERE pl.t >= NOW() - INTERVAL '7 days'
+GROUP BY u.user_id, time_bin_2h
+ORDER BY u.user_id, time_bin_2h;
 
-    -- Delete psutil logs
-    DELETE FROM hpc_psutil_log
-    WHERE jid = v_jid;
+CREATE OR REPLACE VIEW vw_job_overview AS
+SELECT
+    u.user_id,
+    j.job_id,
+    j.project,
+    AVG(pl.system_cpu_efficiency_display) AS avg_cpu_efficiency,
+    j.booked_mem_gbyte_display AS booked_mem_gbyte,
+    j.booked_walltime_display,
+    j.status AS job_status
+FROM hpc_job j
+JOIN hpc_user u ON j.uid = u.uid
+LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
+GROUP BY u.user_id, j.job_id, j.project, j.booked_mem_gbyte_display, j.booked_walltime_display, j.status
+ORDER BY u.user_id, j.job_id;
 
-    -- Optionally delete from other job-related tables if needed
-    -- DELETE FROM some_other_table WHERE jid = v_jid;
-
-    -- Finally, delete the job itself
-    DELETE FROM hpc_job
-    WHERE jid = v_jid;
-
-    -- dirty remove all from job_insert_buffer, for now
-    DELETE FROM job_insert_buffer;
-
-    RAISE NOTICE 'Deleted all data for job_id %', p_job_id;
-END;
-$$ LANGUAGE plpgsql;

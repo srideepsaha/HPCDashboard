@@ -104,3 +104,33 @@ async def update_test(item_id: int, request: Request):
 def delete_test(item_id: str):
     removed = delete_json_row("job_insert_buffer", item_id)
     return {"status": "deleted", "id": item_id, "removed": removed}
+
+@router.get("/jobdetail")
+def get_job_detail():
+    rows = fetch_json_rows("vw_job_detail")  # your core fetch function works here
+    return {"vw_job_detail": rows}
+
+@router.get("/jobdetailjson")
+def get_job_detail_json():
+    rows = fetch_json_rows("vw_job_detail_json")
+    return {"vw_job_detail_json": rows}
+
+@router.get("/user_summary")
+def get_user_summary():
+    rows = fetch_json_rows("vw_user_summary")
+    return {"vw_user_summary": rows}
+
+@router.get("/cpu_efficiency_last7d")
+def get_cpu_efficiency_last7d():
+    rows = fetch_json_rows("vw_cpu_efficiency_last7d")
+    return {"vw_cpu_efficiency_last7d": rows}
+
+@router.get("/mem_ratio_last7d")
+def get_mem_ratio_last7d():
+    rows = fetch_json_rows("vw_mem_ratio_last7d")
+    return {"vw_mem_ratio_last7d": rows}
+
+@router.get("/job_overview")
+def get_job_overview():
+    rows = fetch_json_rows("vw_job_overview")
+    return {"vw_job_overview": rows}

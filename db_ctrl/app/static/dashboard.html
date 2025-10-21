@@ -70,13 +70,19 @@
       <h1>FastAPI Test Dashboard</h1>
 
       <div class="button-row">
+        <button onclick="sendRequest('GET', '/version')">Postgres Version</button>
         <button onclick="sendRequest('GET', '/test')">View All Records in the job_input_buffer table</button>
         <button onclick="sendRequest('GET', '/stats')">Total number of records in the job_input_buffer table</button>
-        <button onclick="sendRequest('GET', '/version')">Postgres Version</button>
-        <button onclick="sendRequest('GET', '/test/user')">View All Users</button>
-        <button onclick="sendRequest('GET', '/test/job')">View All Jobs</button>
-        <button onclick="sendRequest('GET', '/test/joblog')">View All Job Logs</button>
-        <button onclick="sendRequest('GET', '/test/joblogcpu')">View All CPU Logs</button>
+        <button onclick="sendRequest('GET', '/test/user')">View All Users (hpc_user)</button>
+        <button onclick="sendRequest('GET', '/test/job')">View All Jobs (hpc_job)</button>
+        <button onclick="sendRequest('GET', '/test/joblog')">View All Job Logs (hpc_psutil_log)</button>
+        <button onclick="sendRequest('GET', '/test/joblogcpu')">View All CPU Logs (hpc_log_cpu)</button>
+        <button onclick="sendRequest('GET', '/test/jobdetail')">View Job Detail (vw_job_detail)</button>
+        <button onclick="sendRequest('GET', '/test/jobdetailjson')">View Job Detail JSON (vw_job_detail_json)</button>
+        <button onclick="sendRequest('GET', '/test/user_summary')">View User Summary (vw_user_summary)</button>
+        <button onclick="sendRequest('GET', '/test/cpu_efficiency_last7d')">CPU Efficiency Last 7 Days (vw_cpu_efficiency_last7d)</button>
+        <button onclick="sendRequest('GET', '/test/mem_ratio_last7d')">User Memory Ratio Last 7 Days (vw_mem_usage_heatmap)</button>
+        <button onclick="sendRequest('GET', '/test/job_overview')">Job Table (vw_job_overview)</button>
       </div>
 
       <h2>Insert ONE Record</h2> (e.g. '{"t": 1758797605.681541, "cpu_pct_sum": 0.2, "rss_bytes_sum": 13508608, "n_procs": 1}')
