@@ -3,13 +3,10 @@ FROM node:20-alpine AS build
 WORKDIR /app
 
 # Copy manifests first for caching
-COPY package*.json ./
+COPY package.json package-lock.json ./
 
-# Try a clean, reproducible install. If lockfile is out of date, refresh it.
-# 1) npm ci        -> fails when package-lock.json doesn't match package.json
-# 2) npm install   -> updates package-lock.json inside the image
-# (We then proceed with the installed deps for the build.)
-RUN npm ci || npm install --no-audit --no-fund
+# Deterministic install
+RUN npm ci
 
 # Now copy the rest of the app
 COPY . .
