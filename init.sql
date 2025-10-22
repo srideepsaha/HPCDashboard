@@ -177,12 +177,14 @@ CREATE TABLE IF NOT EXISTS hpc_job (
     start_t TIMESTAMP  NOT NULL,
     end_t TIMESTAMP ,
     su_actual DOUBLE PRECISION,				-- Actual service units used by job
+    exit_status INT,
     booked_mem_gbyte_display DOUBLE PRECISION,		-- for display purpose. IF it is null, it will be calculated.
     booked_walltime_display TEXT NOT NULL,			-- for display purpose. IF it is null, it will be calculated.
     job_id TEXT UNIQUE NOT NULL,
     queue TEXT NOT NULL,
     job_name TEXT NOT NULL,
-    project TEXT NOT NULL
+    project TEXT NOT NULL,
+    exit_reason TEXT
 );
 
 -- This table store all individual job log
@@ -318,10 +320,16 @@ BEGIN
 
         -- job_end: update job record
         ELSIF evt = 'job_end' THEN
+            v_status := CASE 
+                            WHEN (j->>'exit_status')::INTEGER <> 0 THEN 'incomplete'
+                            ELSE 'completed'
+                        END;
             UPDATE hpc_job
             SET su_actual = (j->>'su_actual')::DOUBLE PRECISION,
                 end_t = to_timestamp((j->>'t')::DOUBLE PRECISION),
-                status = 'completed',
+                exit_status = (j->>'exit_status')::INTEGER,
+                exit_reason = j->>'exit_reason',
+                status = v_status,
                 last_modify_on = NOW()
             WHERE job_id = j->>'job_id';
 
@@ -435,6 +443,31 @@ BEGIN
     DELETE FROM job_insert_buffer;
 
     RAISE NOTICE 'Deleted all data for job_id %', p_job_id;
+END;
+$$ LANGUAGE plpgsql;
+
+-------------------------------------------
+-- Delete all jobs and their logs
+-------------------------------------------
+CREATE OR REPLACE FUNCTION delete_all_jobs()
+RETURNS VOID AS $$
+BEGIN
+    -- Delete CPU logs (dependent on psutil_log)
+    DELETE FROM hpc_log_cpu
+    WHERE lid IN (
+        SELECT lid FROM hpc_psutil_log
+    );
+
+    -- Delete psutil logs
+    DELETE FROM hpc_psutil_log;
+
+    -- Delete jobs
+    DELETE FROM hpc_job;
+
+    -- Clear job_insert_buffer
+    DELETE FROM job_insert_buffer;
+
+    RAISE NOTICE 'Deleted all jobs and associated logs';
 END;
 $$ LANGUAGE plpgsql;
 

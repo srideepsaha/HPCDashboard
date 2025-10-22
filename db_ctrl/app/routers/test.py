@@ -3,7 +3,7 @@
 from typing import Dict, List
 from fastapi import APIRouter, Request, HTTPException
 import json
-from ..storage import insert_json_rows, fetch_json_rows, update_json_row, delete_json_row
+from ..storage import insert_json_rows, fetch_json_rows, update_json_row, delete_json_row, execute_sql
 
 router = APIRouter(prefix="/test", tags=["test"])
 
@@ -105,6 +105,14 @@ def delete_test(item_id: str):
     removed = delete_json_row("job_insert_buffer", item_id)
     return {"status": "deleted", "id": item_id, "removed": removed}
 
+@router.post("/delete_all_jobs")
+def delete_all_jobs():
+    try:
+        execute_sql("SELECT delete_all_jobs();")
+        return {"status": "success", "message": "All jobs and logs deleted."}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
 @router.get("/jobdetail")
 def get_job_detail():
     rows = fetch_json_rows("vw_job_detail")  # your core fetch function works here
@@ -155,4 +163,3 @@ def get_user_dashboard():
     rows = fetch_json_rows("vw_hpc_user_dashboard")
     return {"vw_hpc_user_dashboard": rows}
 
-    

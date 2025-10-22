@@ -107,6 +107,7 @@
       <form id="deleteForm" style="display: flex; gap: 10px; align-items: center;">
         <label>Job ID: <input type="text" name="job_id" /></label>
         <button type="submit">Delete</button>
+        <button type="button" id="deleteAllJobsBtn" style="background-color: orange;">Delete All Jobs</button>
       </form>
     </div>
 
@@ -173,6 +174,11 @@
       sendRequest("DELETE", `/test/${encodeURIComponent(job_id)}`);
     });
 
+    document.getElementById("deleteAllJobsBtn").addEventListener("click", function () {
+      if (!confirm("Are you sure you want to delete ALL jobs and logs?")) return;
+      sendRequest("POST", "/test/delete_all_jobs");
+    });
+    
   </script>
 </body>
 </html>

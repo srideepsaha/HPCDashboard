@@ -138,6 +138,16 @@ def _pg_count_rows(table: str) -> int:
         cur.close()
         conn.close()
 
+def execute_sql(query: str, params: tuple = ()):
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute(query, params)
+        conn.commit()
+    finally:
+        cur.close()
+        conn.close()
+
 # ---- Public API ----
 def insert_json_rows(table: str, rows: List[dict]) -> int:
     return _mem_insert_rows(table, rows) if MEMORY_MODE else _pg_insert_rows(table, rows)
