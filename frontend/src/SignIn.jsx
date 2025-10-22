@@ -10,7 +10,7 @@ function validateUsername(value) {
 export default function SignIn() {
   const { isLoaded, signIn } = useSignIn();
   const { setActive } = useClerk();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, getToken } = useAuth(); // ⬅️ added getToken
 
   const [username, setUsername] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -62,8 +62,24 @@ export default function SignIn() {
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId });
 
+        // NEW: get a Clerk session JWT and send it to backend
+        try {
+          const token = await getToken({ template: "Authentication" }); // or getToken({ template: 'fastapi' }) if you use a JWT template
+          if (token) {
+            await fetch('/api/auth-test', {
+              method: 'GET',
+              headers: { Authorization: `Bearer ${token}` },
+              credentials: 'omit',
+            });
+          }
+        } catch (e) {
+          // non-fatal: backend ping is optional
+          // eslint-disable-next-line no-console
+          console.warn('Auth-test call failed:', e);
+        }
+
         // OPTIONAL example: inform your backend after auth
-        // const token = await getToken(); // from useAuth() if you add it
+        // const token = await getToken(); // from useAuth()
         // await postSignin(token);
 
         window.location.href = '/dashboard';

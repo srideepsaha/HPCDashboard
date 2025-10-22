@@ -21,7 +21,7 @@ function getPasswordStrength(value) {
 export default function SignUp() {
   const { isLoaded, signUp } = useSignUp();
   const { setActive, signOut } = useClerk();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, getToken } = useAuth(); // added getToken
 
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
@@ -86,6 +86,22 @@ export default function SignUp() {
 
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId });
+
+        // NEW: get a token and ping backend
+        try {
+          const token = await getToken({ template: 'Authentication' }); // use your template name
+          if (token) {
+            await fetch('/api/auth-test', {
+              method: 'GET',
+              headers: { Authorization: `Bearer ${token}` },
+              credentials: 'omit',
+            });
+          }
+        } catch (e) {
+          // non-fatal; backend ping is optional
+          // eslint-disable-next-line no-console
+          console.warn('Signup backend ping failed:', e);
+        }
 
         // OPTIONAL: tell your backend you have a new user
         // await postSignup({ firstName, lastName, username });

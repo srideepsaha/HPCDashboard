@@ -6,9 +6,64 @@ import Profile from './Profile';
 import JobDetails from './JobDetails';
 import './App.css';
 import { useClerk, SignedIn } from '@clerk/clerk-react';
+import { useAuth, useUser } from '@clerk/clerk-react'; // Added useUser for automatic username
+
+function TestAuthButton() {
+  const { getToken } = useAuth();
+  const [username, setUsername] = React.useState(null);
+
+  const testAuth = async () => {
+    try {
+      const token = await getToken({ template: 'Authentication' });
+      const res = await fetch('http://localhost:5001/whoami', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      console.log('Backend says:', data);
+      // pull username from the decoded claims returned by /whoami
+      setUsername(data?.claims?.username || null);
+      alert(`Backend says: ${JSON.stringify(data, null, 2)}`);
+    } catch (err) {
+      console.error('Auth test failed:', err);
+      alert('Auth test failed. Check console for details.');
+    }
+  };
+
+  return (
+    <div className="inline-flex flex-col items-center">
+      <button
+        onClick={testAuth}
+        className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md mt-4"
+      >
+        Test Backend Auth
+      </button>
+      {username && (
+        <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
+          DEBUG: Backend sent username <span className="font-medium">{username}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Shows username immediately from Clerk without calling the backend
+function SignedInUsername() {
+  const { user } = useUser();
+  if (!user) return null;
+  const name =
+    user.username ||
+    user.fullName ||
+    (user.primaryEmailAddress && user.primaryEmailAddress.emailAddress) ||
+    user.id;
+
+  return (
+    <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
+      Signed in as <span className="font-medium">{name}</span>
+    </p>
+  );
+}
 
 function App() {
-  // Simple path-based routing without react-router
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const { signOut } = useClerk();
 
@@ -61,7 +116,6 @@ function App() {
           </header>
 
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
-            {/* Show Sign out only when signed in */}
             <SignedIn>
               <button
                 type="button"
@@ -87,6 +141,14 @@ function App() {
               Sign In
             </button>
           </div>
+
+          {/* Only show test button and automatic username when signed in */}
+          <SignedIn>
+            <div className="mt-6 text-center">
+              <TestAuthButton />
+              <SignedInUsername />
+            </div>
+          </SignedIn>
 
           <footer className="mt-8 text-center">
             <p className="text-xs text-gray-500 dark:text-gray-400">
