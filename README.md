@@ -1,4 +1,4 @@
-# HPC Sprint 2 Authentication(in Progress)
+# HPC Sprint 2 Authentication (in Progress)
 
 # HPC Resource Dashboard — Clerk + FastAPI Auth Integration
 
@@ -98,16 +98,6 @@ This document outlines all authentication and backend integration features added
 
 ---
 
-## 8. Run Instructions
-To build and run the entire stack properly:
-
-```bash
-docker compose build --no-cache frontend
-docker compose up --build
-```
-
----
-
 ## 9. System Highlights
 - End-to-end identity verification (Clerk → JWT → FastAPI).
 - Secure CORS-enabled backend testing.
@@ -123,6 +113,16 @@ The final setup ensures a secure, functional, and testable authentication bridge
 - Backend verifies tokens and extracts usernames.
 - Frontend confirms both Clerk-side and backend-side identities.
 - All new features work locally with Docker-exposed port `5001`.
+
+---
+
+## 11. Run Instructions
+To build and run the entire stack properly:
+
+```bash
+docker compose build --no-cache frontend
+docker compose up --build
+```
 
 ---
 
