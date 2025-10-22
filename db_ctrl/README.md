@@ -8,8 +8,7 @@
 
 1. You can find the testing schema in `init.sql` in the project root folder. This file runs once—on first setup—to create the initial tables.
 2. If the local db needs an update, you should run the following commands to refresh your database.
-  - `docker compose down`
-  - `docker volume rm capstone-project-25t3-9900-h18f-bread_pgdata`
+  - `docker compose down --volumes`
   - `docker-compose up --build`
 3. To run your own sql, run `docker exec -it my_postgres psql -U postgres_agent -d hpcrmdb`
 

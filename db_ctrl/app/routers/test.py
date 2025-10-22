@@ -134,3 +134,25 @@ def get_mem_ratio_last7d():
 def get_job_overview():
     rows = fetch_json_rows("vw_job_overview")
     return {"vw_job_overview": rows}
+
+@router.get("/user_interest")
+def list_user_interest():
+    rows = fetch_json_rows("hpc_user_interest")
+    return {"hpc_user_interest": rows}
+
+@router.get("/user_activity")
+def list_user_activity():
+    rows = fetch_json_rows("hpc_user_activity")
+    return {"hpc_user_activity": rows}
+
+@router.get("/user_notification")
+def list_user_notification():
+    rows = fetch_json_rows("hpc_user_notification")
+    return {"hpc_user_notification": rows}
+
+@router.get("/user_dashboard")
+def get_user_dashboard():
+    rows = fetch_json_rows("vw_hpc_user_dashboard")
+    return {"vw_hpc_user_dashboard": rows}
+
+    

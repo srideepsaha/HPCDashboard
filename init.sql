@@ -1,3 +1,6 @@
+-------------------------------------------
+-- Sprint 1 tables
+-------------------------------------------
 CREATE TABLE IF NOT EXISTS test (
     id SERIAL PRIMARY KEY,
     data JSON
@@ -42,28 +45,127 @@ CREATE TABLE IF NOT EXISTS psutil_usage (
 
 ---
 
+-------------------------------------------
+-- Sprint 2 tables
+-------------------------------------------
+
 CREATE TYPE state AS ENUM ('active', 'deleted');
 CREATE TYPE job_state AS ENUM ('active', 'completed', 'incomplete', 'deleted');
 
--- This table is where all the NDJSON
+-------------------------------------------
+-- The buffer table - JSON logs can go here.
+-- A trigger would spread it to 4 other tables,
+-- namely hpc_user, hpc_log, hpc_psutil_log and hpc_log_cpu
+-------------------------------------------
 CREATE TABLE IF NOT EXISTS job_insert_buffer (
     id SERIAL PRIMARY KEY,
     data JSON
 );
 
--- This table is a placeholder if we want to implement the user profile feature in our software
-CREATE TABLE IF NOT EXISTS hpc_user (
+-------------------------------------------
+-- User Info
+-------------------------------------------
+CREATE TABLE hpc_user (
     uid SERIAL PRIMARY KEY,
     status state DEFAULT 'active',			-- active, deleted
     created_on TIMESTAMP DEFAULT NOW(),
     last_modify_on TIMESTAMP DEFAULT NOW(),
     user_id VARCHAR(15) UNIQUE NOT NULL,	-- build index on this
     firstname TEXT,				
+    middlename TEXT,
     lastname TEXT,
-    email TEXT
+    title TEXT,                          -- e.g. 'Dr', 'Prof', 'Mr', 'Ms'
+    email TEXT,
+    organisation TEXT,                   -- e.g. 'UNSW'
+    department TEXT,                     -- e.g. 'Climate Change Research Centre'
+    position TEXT,                       -- e.g. 'Research Software Engineer'
+    orcid TEXT,                          -- e.g. 'orcid.org/0000-0003-1129-4676'
+    member_since DATE,                   -- e.g. '2023-01-15'
+    last_login TIMESTAMP,                -- e.g. '2025-10-01 10:20:00'
+    bio TEXT,                            -- e.g. 'Green is part of ...'
+    preferred_queue TEXT                 -- e.g. 'climate-queue'
 );
 
--- This table store all user job meta data
+CREATE TABLE hpc_user_interest (
+    uid INTEGER REFERENCES hpc_user(uid) ON DELETE CASCADE,
+    interest TEXT,
+    PRIMARY KEY (uid, interest)
+);
+
+
+CREATE TABLE hpc_user_activity (
+    activity_id SERIAL PRIMARY KEY,
+    uid INTEGER REFERENCES hpc_user(uid) ON DELETE CASCADE,
+    activity_type TEXT,         -- e.g. 'submitted job', 'completed job', 'updated profile'
+    related_id INTEGER,         -- job ID or other reference
+    activity_time TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE hpc_user_notification (
+    notification_id SERIAL PRIMARY KEY,
+    uid INTEGER REFERENCES hpc_user(uid) ON DELETE CASCADE,
+    message TEXT NOT NULL,
+    related_id INTEGER,         -- optional job ID or event reference
+    created_at TIMESTAMP DEFAULT NOW(),
+    read BOOLEAN DEFAULT FALSE
+);
+
+CREATE OR REPLACE VIEW vw_hpc_user_dashboard AS
+SELECT
+    u.user_id,
+    u.title,
+    (u.firstname || ' ' || COALESCE(u.middlename || ' ', '') || u.lastname) AS full_name,
+    u.email,
+    u.organisation,
+    u.department,
+    u.position,
+    u.orcid,
+    u.member_since,
+    u.last_login,
+    u.bio,
+    u.preferred_queue,
+    array_agg(DISTINCT i.interest ORDER BY i.interest) AS research_interests,
+    (
+        SELECT json_agg(
+            json_build_object(
+                'activity_type', a.activity_type,
+                'related_id', a.related_id,
+                'activity_time', a.activity_time
+            )
+            ORDER BY a.activity_time DESC
+        )
+        FROM (
+            SELECT * FROM hpc_user_activity a2
+            WHERE a2.uid = u.uid
+            ORDER BY a2.activity_time DESC
+            LIMIT 5
+        ) a
+    ) AS recent_activity,
+    (
+        SELECT json_agg(
+            json_build_object(
+                'message', n2.message,
+                'related_id', n2.related_id,
+                'created_at', n2.created_at,
+                'read', n2.read
+            )
+            ORDER BY n2.created_at DESC
+        )
+        FROM (
+            SELECT *
+            FROM hpc_user_notification n
+            WHERE n.uid = u.uid
+            ORDER BY n.created_at DESC
+            LIMIT 5
+        ) n2
+    ) AS recent_notification
+FROM hpc_user u
+LEFT JOIN hpc_user_interest i ON i.uid  = u.uid 
+GROUP BY u.uid;
+
+-------------------------------------------
+-- Job Info
+-------------------------------------------
 CREATE TABLE IF NOT EXISTS hpc_job (
     jid SERIAL PRIMARY KEY,
     status job_state DEFAULT 'active',			-- active, completed, incomplete, deleted
@@ -137,7 +239,9 @@ CREATE TRIGGER trg_update_log_cpu
 BEFORE UPDATE ON hpc_log_cpu
 FOR EACH ROW EXECUTE FUNCTION update_last_modified();
 
-
+-------------------------------------------
+-- The trigger to convert JSON data to the tables
+-------------------------------------------
 CREATE OR REPLACE FUNCTION redistribute_job_insert_buffer()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -146,6 +250,7 @@ DECLARE
     v_uid INTEGER;
     v_jid INTEGER;
     v_lid INTEGER;
+    v_status job_state;
     walltime_sec INTEGER;
     booked_mem_clean BIGINT;
 BEGIN
@@ -187,7 +292,10 @@ BEGIN
                             (split_part(j->>'booked_walltime', ':', 3)::int);
 
             -- Trim the trailing 'b' and convert to BIGINT
-            booked_mem_clean := left(j->>'booked_mem', -1)::BIGINT;
+            booked_mem_clean := COALESCE(
+                NULLIF(left(COALESCE(j->>'booked_mem', '0'), -1), ''),
+                '0'
+            )::BIGINT;
 
             INSERT INTO hpc_job (
                 job_id, uid, queue, job_name, project,
@@ -220,14 +328,14 @@ BEGIN
         -- job_log: insert psutil and CPU logs
         ELSE
             -- get job id
-            SELECT jid, status INTO v_jid, evt FROM hpc_job WHERE job_id = j->>'job_id';
+            SELECT jid, status INTO v_jid, v_status FROM hpc_job WHERE job_id = j->>'job_id';
 
             IF v_jid IS NULL THEN
                 RAISE NOTICE 'Skipping log: job_id % does not exist yet.', j->>'job_id';
                 CONTINUE;
             END IF;
 
-            IF evt = 'completed' THEN
+            IF v_status = 'completed' THEN
                 RAISE NOTICE 'Skipping log: job_id % is already completed.', j->>'job_id';
                 CONTINUE;
             END IF;
@@ -283,11 +391,17 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-------------------------------------------
+-- The hook for the above trigger
+-------------------------------------------
 CREATE TRIGGER redistribute_job_insert_buffer_trigger
 BEFORE INSERT ON job_insert_buffer
 FOR EACH ROW
 EXECUTE FUNCTION redistribute_job_insert_buffer();
 
+-------------------------------------------
+-- Delete the job info by job_id
+-------------------------------------------
 CREATE OR REPLACE FUNCTION delete_job_data(p_job_id TEXT)
 RETURNS VOID AS $$
 DECLARE
@@ -324,6 +438,15 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-------------------------------------------
+--
+-- The Views
+--
+-------------------------------------------
+
+-------------------------------------------
+-- View - Job Detail
+-------------------------------------------
 CREATE OR REPLACE VIEW vw_job_detail AS
 SELECT
     u.user_id,
@@ -351,6 +474,9 @@ GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project,
          j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_gbyte_display
 ORDER BY pl.t;
 
+-------------------------------------------
+-- View - Job Detail in json format
+-------------------------------------------
 CREATE OR REPLACE VIEW vw_job_detail_json AS
 SELECT jsonb_build_object(
         'user_id', u.user_id,
@@ -380,6 +506,9 @@ GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project,
          j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_gbyte_display
 ORDER BY pl.t;
 
+-------------------------------------------
+-- View - User Summary (short)
+-------------------------------------------
 CREATE OR REPLACE VIEW vw_user_summary AS
 WITH log_agg AS (
     SELECT
@@ -399,6 +528,10 @@ LEFT JOIN hpc_job j ON j.uid = u.uid
 LEFT JOIN log_agg la ON la.jid = j.jid
 GROUP BY u.user_id;
 
+-------------------------------------------
+-- View - CPU Efficiency for the last 7 days
+-------------------------------------------
+-- Make sure tablefunc is installed
 CREATE EXTENSION IF NOT EXISTS tablefunc;
 
 CREATE OR REPLACE VIEW vw_cpu_efficiency_last7d AS
@@ -407,7 +540,7 @@ FROM crosstab(
     $$
     SELECT
         u.user_id AS row_id,
-        TRIM(TO_CHAR(pl.t::date, 'Dy')) AS day_name,
+        pl.t::date AS day_date,
         AVG(pl.system_cpu_efficiency_display) AS avg_cpu
     FROM hpc_user u
     JOIN hpc_job j ON j.uid = u.uid
@@ -416,23 +549,33 @@ FROM crosstab(
     GROUP BY u.user_id, pl.t::date
     ORDER BY u.user_id, pl.t::date
     $$,
-    $$ VALUES ('Wed'),('Thu'),('Fri'),('Sat'),('Sun'),('Mon'),('Tue') $$
+    $$
+    SELECT CURRENT_DATE - offs AS day_date
+    FROM generate_series(6,0,-1) AS offs
+    $$
 ) AS ct(
     row_id text,
-    wed double precision,
-    thu double precision,
-    fri double precision,
-    sat double precision,
-    sun double precision,
-    mon double precision,
-    tue double precision
+    d1 double precision,
+    d2 double precision,
+    d3 double precision,
+    d4 double precision,
+    d5 double precision,
+    d6 double precision,
+    d7 double precision
 );
 
+-------------------------------------------
+-- View - Memory Ultization for the last 7 days
+-------------------------------------------
 CREATE OR REPLACE VIEW vw_mem_ratio_last7d AS
 SELECT
     u.user_id,
-    date_trunc('hour', pl.t) + INTERVAL '1 hour' * (EXTRACT(hour FROM pl.t)::int % 2) AS time_bin_2h,
-    SUM(pl.rss_bytes_sum_gbyte_display) / SUM(j.booked_mem_gbyte_display) AS mem_ratio
+    date_trunc('hour', pl.t) + (INTERVAL '1 hour' * ((EXTRACT(hour FROM pl.t)::int % 2))) AS time_bin_2h,
+    CASE
+    WHEN SUM(j.booked_mem_gbyte_display) > 0
+    THEN SUM(pl.rss_bytes_sum_gbyte_display) / SUM(j.booked_mem_gbyte_display)
+    ELSE NULL
+    END AS mem_ratio
 FROM hpc_user u
 JOIN hpc_job j ON j.uid = u.uid
 JOIN hpc_psutil_log pl ON pl.jid = j.jid
@@ -440,6 +583,9 @@ WHERE pl.t >= NOW() - INTERVAL '7 days'
 GROUP BY u.user_id, time_bin_2h
 ORDER BY u.user_id, time_bin_2h;
 
+-------------------------------------------
+-- View - Job Table (filterable)
+-------------------------------------------
 CREATE OR REPLACE VIEW vw_job_overview AS
 SELECT
     u.user_id,
@@ -455,6 +601,9 @@ LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
 GROUP BY u.user_id, j.job_id, j.project, j.booked_mem_gbyte_display, j.booked_walltime_display, j.status
 ORDER BY u.user_id, j.job_id;
 
+-------------------------------------------
+-- Data Normalization (Developing)
+-------------------------------------------
 CREATE OR REPLACE VIEW vw_normalization_perjob AS
 SELECT
     j.job_id,
