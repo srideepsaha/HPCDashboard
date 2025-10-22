@@ -42,6 +42,7 @@ export default function TimeSeriesChart({ data, metrics, height = 200, className
 
 
   const formatBytes = (bytes) => {
+    console.log('bytes', bytes);
     if (bytes === 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];

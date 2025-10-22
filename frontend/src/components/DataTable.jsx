@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatBytes } from '../utils/jobMetrics';
 
 const headers = [
   { key: 'user_id', label: 'User ID' },
@@ -33,6 +34,9 @@ export default function DataTable({ rows }) {
     if (typeof value === 'object' && value !== null) {
       return JSON.stringify(value);
     }
+    if(key === 'booked_mem_bytes' || key === 'booked_mem' || key === 'rss_bytes_sum'){
+      return formatBytes(value);
+    }
     return String(value);
   };
 
@@ -50,7 +54,11 @@ export default function DataTable({ rows }) {
           {rows.map((row, idx) => (
             <tr key={idx} className="border-t border-gray-100 dark:border-gray-700/60">
               {headers.map(h => (
-                <td key={h.key} className="py-2 pr-4 align-top whitespace-nowrap">{formatCell(h.key, row[h.key])}</td>
+                <td key={h.key} className="py-2 pr-4 align-top whitespace-nowrap">
+                  {
+                    formatCell(h.key, row[h.key])
+                  }
+                </td>
               ))}
             </tr>
           ))}

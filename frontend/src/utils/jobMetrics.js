@@ -2,12 +2,23 @@
  * Formats bytes to human readable string
  */
 export function formatBytes(bytes) {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / Math.pow(k, i)).toFixed(2)} ${sizes[i]}`;
+  console.log(bytes);
+  let byte = bytes;
+  if(typeof byte === 'string'){
+    if(byte.endsWith('b')){
+      byte = parseInt(bytes.slice(0, -1));
+    }
+  }
+  if (parseInt(byte) === 0) return '0 GB';
+  const gb = byte / (1024 ** 3); // Convert bytes to GB
+  return `${gb} GB`;
 }
+
+// export function formatBytes(bytes) {
+//   if (!bytes || bytes === 0) return '0 GB';
+//   const gb = bytes / (1024 ** 3); // bytes → GB
+//   return `${gb.toFixed(2)} GB`;
+// }
 
 /**
  * Calculates CPU efficiency percentage
@@ -20,7 +31,7 @@ export function calculateCpuEfficiency(systemCpuEfficiency, numCpus) {
  * Calculates memory usage percentage
  */
 export function calculateMemoryUsage(rssBytes, bookedBytes) {
-  return (rssBytes / bookedBytes) * 100;
+  return (rssBytes / bookedBytes) * 100; // / 1000000
 }
 
 /**

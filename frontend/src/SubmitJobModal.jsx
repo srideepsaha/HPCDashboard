@@ -149,7 +149,7 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
           throw new Error('File is empty');
         }
 
-        // Parse all lines to get complete dataset
+        // Parse all lines to get complete dataset, filtering out event markers
         const allJobData = lines.map(line => {
           try {
             return JSON.parse(line);
@@ -157,7 +157,12 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
             console.warn('Skipping invalid JSON line:', line);
             return null;
           }
-        }).filter(data => data !== null);
+        }).filter(data => {
+          // Filter out null values and event markers (job_start, job_end)
+          if (data === null) return false;
+          if (data.event) return false; // Skip lines with "event" field
+          return true;
+        });
 
         if (allJobData.length === 0) {
           throw new Error('No valid JSON records found in file');
