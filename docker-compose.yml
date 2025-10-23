@@ -13,7 +13,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres_agent -d hpcrmdb"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -32,6 +32,8 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        - REACT_APP_CLERK_PUBLISHABLE_KEY=${CLERK_PUBLISHABLE_KEY}
     depends_on:
       - db_ctrl
     ports:
@@ -47,7 +49,7 @@ services:
       - "db_ctrl:5000"
       - "--pooling-enabled" 
     environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}   # define in your .env file
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
     ports:
       - "4040:4040"
 

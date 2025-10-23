@@ -1,264 +1,164 @@
-
 from __future__ import annotations
-from typing import Optional, Tuple, List, Any, Dict, Set
+from typing import Optional, List, Any, Dict, Tuple
 
-from fastapi import APIRouter, HTTPException, Query, Request, Body
-from ..storage import insert_json_rows, fetch_json_rows, delete_json_row
+from fastapi import APIRouter, HTTPException, Query, UploadFile, File, Body
+from ..storage import insert_json_rows, fetch_json_rows, execute_sql
 import json
 
 router = APIRouter(tags=["jobs"])
+
+# ----------------- helpers -----------------
 
 def _paginate(page: int, page_size: int) -> Tuple[int, int]:
     p = 1 if page < 1 else page
     s = 1 if page_size < 1 else min(page_size, 200)
     return (p - 1) * s, s
 
-def _aggregate_psutil_for_job(job_id: str, t_start: Optional[float] = None, t_end: Optional[float] = None) -> Dict[str, Any]:
-    conds = ["data->>'job_id' = %s"]
-    params: List[Any] = [job_id]
-    if t_start is not None:
-        conds.append("(data->>'t')::double precision >= %s"); params.append(t_start)
-    if t_end is not None:
-        conds.append("(data->>'t')::double precision <= %s"); params.append(t_end)
-    where_sql = " AND ".join(conds)
-    rows = fetch_json_rows("psutil_usage", where_sql=where_sql, params=params, order_sql="ORDER BY (data->>'t')::double precision ASC")
-    if not rows:
-        return {}
-    
-    ts: List[float] = []
-    cpu_pct_vals: List[float] = []
-    rss_vals: List[float] = []
-    booked_mem_bytes = None
-    booked_wall_sec = None
-    allowed_cpus = None
-    job_name = None
-    user = None
-    queue = None
-    project = None
+def _sort_clause(sort_by: str, sort_dir: str, allowed: Dict[str, str]) -> str:
+    col = allowed.get(sort_by, "job_id")
+    direction = "DESC" if str(sort_dir).lower() == "desc" else "ASC"
+    return f"ORDER BY {col} {direction}"
 
-    for r in rows:
-        data = r["data"] if "data" in r else r
-        ts.append(float(data.get("t")))
-        cpu_pct_vals.append(float(data.get("cpu_pct_sum")))
-        rss_vals.append(float(data.get("rss_bytes_sum")))
-        if booked_mem_bytes is None:
-            booked_mem_bytes = int(data["booked_mem_bytes"])
-        if booked_wall_sec is None:
-            booked_wall_sec = int(data["booked_walltime_sec"])
-        if allowed_cpus is None:
-            allowed_cpus = len(data.get("allowed_cpus"))
-        if job_name is None:
-            job_name = data.get("job_name")
-        if user is None:
-            user = data.get("user_id")
-        if queue is None:
-            queue = data.get("queue")
-        if project is None:
-            project = data.get("project")
+# ----------------- ingestion into buffer -----------------
+# The DB trigger moves these records into normalised tables automatically.
+# Do not read from job_insert_buffer.
 
-    agg: Dict[str, Any] = {
-        "job_id": job_id,
-        "name": job_name,
-        "user": user,
-        "queue": queue,
-        "project": project,
-    }
+@router.post("/ingest/buffer/upload", summary="Upload NDJSON/JSON to job_insert_buffer")
+async def ingest_buffer_upload(file: UploadFile = File(...)):
+    raw = (await file.read()).decode("utf-8", errors="ignore")
+    return _ingest_common(raw)
 
-    if ts:
-        agg["start"] = min(ts)
-        agg["end"] = max(ts)
-        agg["runtime_seconds"] = agg["end"] - agg["start"]
-    if cpu_pct_vals:
-        agg["cpu_pct_avg"] = sum(cpu_pct_vals) / len(cpu_pct_vals)
-        agg["cpu_pct_peak"] = max(cpu_pct_vals)
-    if rss_vals:
-        agg["mem_used_peak_bytes"] = max(rss_vals)
-    if booked_mem_bytes is not None:
-        agg["mem_req_bytes"] = booked_mem_bytes
-    if booked_wall_sec is not None:
-        agg["req_wall_seconds"] = booked_wall_sec
-    if allowed_cpus is not None:
-        agg["req_ncpus"] = allowed_cpus
-    agg["state"] = "COMPLETED" # Default
+@router.post("/ingest/buffer/bulk", summary="POST NDJSON or JSON array body into job_insert_buffer")
+async def ingest_buffer_bulk(body: bytes = Body(...)):
+    raw = body.decode("utf-8", errors="ignore")
+    return _ingest_common(raw)
 
-    return agg
-
-def _upsert_job_summary(job_id: str) -> Dict[str, Any]:
-    summary = _aggregate_psutil_for_job(job_id)
-    if not summary:
-        return {}
-    
-    existing = fetch_json_rows("job_summary", where_sql="data->>'job_id' = %s", params=[job_id])
-    for row in existing:
-        rid = row.get("id") if isinstance(row, dict) else None
-        if rid is not None:
-            delete_json_row("job_summary", rid)
-    insert_json_rows("job_summary", [summary])
-    return summary
-
-# Delete rows by where (loops through ids)
-def _delete_where(table: str, where_sql: str, params: list) -> int:
-    rows = fetch_json_rows(table, where_sql=where_sql, params=params, order_sql="ORDER BY id ASC")
-    deleted = 0
-    for r in rows:
-        rid = r.get("id") if isinstance(r, dict) else None
-        if rid is not None:
-            deleted += delete_json_row(table, rid)
-    return deleted
-
-@router.post("/ingest/psutil/bulk", summary="Ingest psutil logs (JSON array or JSON Lines). Also builds per-job summaries.")
-async def ingest_psutil_bulk(request: Request):
-    content_type = request.headers.get("content-type", "")
-    rows: List[dict] = []
-    if "application/json" in content_type:
-        payload = await request.json()
-        if not isinstance(payload, list):
-            raise HTTPException(400, "Expected a JSON array for application/json")
-        rows = payload
-    else:
-        text = (await request.body()).decode("utf-8", errors="ignore")
-        lines = [ln for ln in text.splitlines() if ln.strip()]
-        for ln in lines:
-            try:
-                rows.append(json.loads(ln))
-            except Exception:
-                try:
-                    obj = json.loads(text)
-                    if isinstance(obj, list):
-                        rows.extend(obj)
-                    elif isinstance(obj, dict):
-                        rows.append(obj)
-                    break
-                except Exception as e:
-                    raise HTTPException(400, f"Invalid JSON/JSON-Lines: {e}")
-    if not rows:
-        raise HTTPException(400, "No records found")
-    
-    inserted = insert_json_rows("psutil_usage", rows)
-    # For one or multiple job_id
-    job_ids: Set[str] = set()
-    for row in rows:
-        job_ids.add(row.get("job_id"))
-    summaries = []
-    for jid in job_ids:
-        s = _upsert_job_summary(jid)
-        if s:
-            summaries.append(s)
-    return {"ingested_samples": inserted, "summaries_rebuilt": len(summaries), "job_ids": sorted(job_ids)}
-
-# Ingest a single psutil record
-@router.post("/ingest/psutil/record", summary="Ingest ONE psutil record (object or one-element array) and update job summary")
-async def ingest_psutil_record(payload: dict | list[dict] = Body(..., media_type="application/json")):
-    # Normalize to a single dict
+@router.post("/ingest/buffer/record", summary="POST a single JSON object")
+async def ingest_buffer_record(payload: dict | List[dict] = Body(..., media_type="application/json")):
+    # Accept a single object or a one-element array
     if isinstance(payload, list):
         if len(payload) != 1:
-            raise HTTPException(400, "Provide exactly one record (or a single object, not a multi-element array)")
-        record = payload[0]
-    elif isinstance(payload, dict):
-        record = payload
-    else:
-        raise HTTPException(400, "Request body must be a JSON object or a one-element array")
+            raise HTTPException(400, "Send exactly one object or use /bulk for arrays")
+        payload = payload[0]
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Body must be a JSON object")
+    inserted = insert_json_rows("job_insert_buffer", [payload])
+    return {"inserted": inserted, "mode": "single"}
 
-    job_id = record.get("job_id")
-    if not isinstance(job_id, str) or not job_id.strip():
-        raise HTTPException(400, "Missing or invalid 'job_id' in record")
+def _ingest_common(raw: str):
+    # Try strict JSON (object or array), otherwise NDJSON (one JSON per line)
+    try:
+        obj = json.loads(raw)
+        rows = obj if isinstance(obj, list) else [obj]
+    except Exception:
+        rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
+    if not rows:
+        raise HTTPException(400, "No valid JSON objects found")
+    count = insert_json_rows("job_insert_buffer", rows)
+    return {"inserted": count, "to": "job_insert_buffer"}
 
-    # Insert the single record
-    inserted = insert_json_rows("psutil_usage", [record])
+# ----------------- jobs overview (via view) -----------------
 
-    # Rebuild the per-job summary
-    summary = _upsert_job_summary(job_id)
-
-    return {
-        "ingested_samples": inserted,
-        "job_id": job_id,
-        "summary_rebuilt": bool(summary),
-    }
-
-def _sort_items(items: List[dict], sort_by: str, sort_dir: str) -> List[dict]:
-    keymap = {
-        "job_id": lambda x: x.get("job_id"),
-        "name": lambda x: x.get("name") or "",
-        "queue": lambda x: x.get("queue") or "",
-        "state": lambda x: x.get("state") or "",
-        "cpu_pct": lambda x: (x.get("cpu_pct_avg") or 0.0),
-        "mem_used": lambda x: (x.get("mem_used_peak_bytes") or 0),
-        "mem_req": lambda x: (x.get("mem_req_bytes") or 0),
-        "wall_used": lambda x: (x.get("runtime_seconds") or 0),
-        "wall_req": lambda x: (x.get("req_wall_seconds") or 0),
-        "end": lambda x: (x.get("end") or 0),
-        "start": lambda x: (x.get("start") or 0),
-    }
-    keyfn = keymap.get(sort_by, keymap["end"])
-    rev = (sort_dir.lower() == "desc")
-    return sorted(items, key=keyfn, reverse=rev)
-
-@router.get("/jobs")
-def list_jobs(
-    state: Optional[str] = Query(None),
-    user: Optional[str] = Query(None),
+@router.get("/jobs", summary="Jobs overview (filter/sort/paginate via DB view)")
+def jobs_overview(
     project: Optional[str] = Query(None),
     queue: Optional[str] = Query(None),
-    start_from: Optional[float] = Query(None, description="start >= (epoch seconds)"),
-    start_to: Optional[float] = Query(None, description="start <= (epoch seconds)"),
-    sort_by: str = Query("end", regex="^(job_id|name|queue|state|cpu_pct|mem_used|mem_req|wall_used|wall_req|start|end)$"),
+    status: Optional[str] = Query(None, description="e.g. active|completed|incomplete|deleted"),
+    sort_by: str = Query("job_id", regex="^(job_id|project|avg_cpu|booked_mem_gb|booked_walltime|job_status)$"),
     sort_dir: str = Query("desc", regex="^(asc|desc)$"),
     page: int = 1,
     page_size: int = 20,
-):
+):    
+    # Backed by a view like vw_job_overview (column-based) or vw_job_overview_json (JSON 'data'). 
     conds: List[str] = []
     params: List[Any] = []
-    if state is not None and state.strip() != "":
-        conds.append("data->>'state' = %s"); params.append(state.strip())
-    if user is not None and user.strip() != "":
-        conds.append("data->>'user' = %s"); params.append(user.strip())
-    if project is not None and project.strip() != "":
-        conds.append("data->>'project' = %s"); params.append(project.strip())
-    if queue is not None and queue.strip() != "":
-        conds.append("data->>'queue' = %s"); params.append(queue.strip())
-    if start_from is not None:
-        conds.append("(data->>'start')::double precision >= %s"); params.append(float(start_from))
-    if start_to is not None:
-        conds.append("(data->>'start')::double precision <= %s"); params.append(float(start_to))
-    where_sql = " AND ".join(conds)
-    rows = fetch_json_rows("job_summary", where_sql=where_sql, params=params, order_sql="ORDER BY id DESC")
-    items = [r["data"] if "data" in r else r for r in rows]
-    items = _sort_items(items, sort_by, sort_dir)
+    if project:
+        conds.append("project = %s"); params.append(project)
+    if queue:
+        conds.append("queue = %s"); params.append(queue)
+    if status:
+        conds.append("job_status = %s"); params.append(status)
+
+    where_sql = (" WHERE " + " AND ".join(conds)) if conds else ""
+    sort_map = {
+        "job_id": "job_id",
+        "project": "project",
+        "avg_cpu": "avg_cpu_efficiency",
+        "booked_mem_gb": "booked_mem_gbyte",
+        "booked_walltime": "booked_walltime_display",
+        "job_status": "job_status",
+    }
+    order_sql = _sort_clause(sort_by, sort_dir, sort_map)
+
+    # Server-side pagination
     off, lim = _paginate(page, page_size)
-    return {"total": len(items), "page": page, "page_size": page_size, "items": items[off: off + lim]}
+    order_sql += " LIMIT %s OFFSET %s"
+    params_ext = params + [lim, off]
 
-@router.get("/jobs/{job_id}")
-def job_details(job_id: str):
-    rows = fetch_json_rows("job_summary", where_sql="data->>'job_id' = %s", params=[job_id], order_sql="ORDER BY id DESC")
-    if not rows:
-        summary = _upsert_job_summary(job_id)
-        if not summary:
-            raise HTTPException(404, "Job not found")
-    else:
-        summary = rows[0]["data"] if "data" in rows[0] else rows[0]
-    requested = {"ncpus": summary.get("req_ncpus"), "mem_bytes": summary.get("mem_req_bytes"), "wall_seconds": summary.get("req_wall_seconds")}
-    used = {"cpu_pct_avg": summary.get("cpu_pct_avg"), "mem_bytes_peak": summary.get("mem_used_peak_bytes"), "wall_seconds": summary.get("runtime_seconds")}
-    return {"summary": summary, "requested": requested, "used": used}
-
-# Delete a job (samples + summary)
-@router.delete("/jobs/{job_id}", summary="Delete all psutil samples and summary for a job")
-def delete_job(job_id: str):
-    if not job_id:
-        raise HTTPException(400, "job_id is required")
-
-    # Delete summary rows first (usually just one)
-    deleted_summary = _delete_where("job_summary", "data->>'job_id' = %s", [job_id])
-
-    # Delete all raw psutil samples for the job
-    deleted_samples = _delete_where("psutil_usage", "data->>'job_id' = %s", [job_id])
-
-    if deleted_summary == 0 and deleted_samples == 0:
-        raise HTTPException(404, f"No data found for job_id={job_id}")
+    # fetch_json_rows accepts a "table" string plus optional where/order.
+    # Passing "vw_job_overview{WHERE...}" to select from a view.
+    rows = fetch_json_rows("vw_job_overview" + where_sql, params=params_ext, order_sql=f" {order_sql}")
 
     return {
-        "job_id": job_id,
-        "deleted": {
-            "job_summary": deleted_summary,
-            "psutil_usage": deleted_samples
-        }
+        "page": page,
+        "page_size": page_size,
+        "items": rows,
+        "count": len(rows)  # can add a separate COUNT(*) if the exact totals is needed
     }
+
+# ----------------- job details & timeseries (via view) -----------------
+
+@router.get("/jobs/{job_id}", summary="Job details with basic aggregates")
+def job_details(job_id: str):
+    # Select timeseries rows for the job from a detail view (column-based)
+    rows = fetch_json_rows("vw_job_detail", where_sql="job_id = %s", params=[job_id], order_sql="ORDER BY t ASC")
+    if not rows:
+        raise HTTPException(404, "Job not found")
+
+    # Build a concise summary
+    try:
+        t_vals = [r["t"] for r in rows]
+        cpu_vals = [float(r["cpu_pct_sum"]) for r in rows if r.get("cpu_pct_sum") is not None]
+        rss_vals = [int(r["rss_bytes_sum"]) for r in rows if r.get("rss_bytes_sum") is not None]
+
+        summary = {
+            "job_id": job_id,
+            "user": rows[0].get("user_id"),
+            "queue": rows[0].get("queue"),
+            "job_name": rows[0].get("job_name"),
+            "project": rows[0].get("project"),
+            "start": min(t_vals),
+            "end": max(t_vals),
+            "cpu_pct_avg": (sum(cpu_vals) / len(cpu_vals)) if cpu_vals else None,
+            "cpu_pct_peak": max(cpu_vals) if cpu_vals else None,
+            "mem_used_peak_bytes": max(rss_vals) if rss_vals else None,
+            "booked_walltime": rows[0].get("booked_walltime"),
+            "booked_walltime_sec": rows[0].get("booked_walltime_sec"),
+            "booked_mem_bytes": rows[0].get("booked_mem_bytes"),
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Failed to summarise job: {e}")
+
+    return {"summary": summary}
+
+@router.get("/jobs/{job_id}/timeseries", summary="CPU/Mem timeseries (for charts)")
+def job_timeseries(job_id: str):
+    rows = fetch_json_rows("vw_job_detail", where_sql="job_id = %s", params=[job_id], order_sql="ORDER BY t ASC")
+    if not rows:
+        raise HTTPException(404, "Job not found")
+    series = {
+        "t": [r["t"] for r in rows],
+        "cpu_pct_sum": [r.get("cpu_pct_sum") for r in rows],
+        "rss_bytes_sum": [r.get("rss_bytes_sum") for r in rows],
+        "n_procs": [r.get("n_procs") for r in rows],
+        "allowed_cpus": rows[-1].get("allowed_cpus"),
+    }
+    return {"job_id": job_id, "series": series}
+
+# ----------------- delete job (DB function) -----------------
+
+@router.delete("/jobs/{job_id}", summary="Delete a job and all associated logs (uses DB function)")
+def delete_job(job_id: str):
+    # The DB provides a function that cascades deletes for the job_id
+    execute_sql("SELECT delete_job_data(%s);", (job_id,))
+    return {"status": "ok", "job_id": job_id}
