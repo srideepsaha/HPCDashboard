@@ -2,23 +2,31 @@
  * Formats bytes to human readable string
  */
 export function formatBytes(bytes) {
-  console.log(bytes);
   let byte = bytes;
-  if(typeof byte === 'string'){
-    if(byte.endsWith('b')){
+  
+  // Handle string input with 'b' suffix (e.g., "4294967296b")
+  if (typeof byte === 'string') {
+    if (byte.endsWith('b')) {
       byte = parseInt(bytes.slice(0, -1));
     }
   }
-  if (parseInt(byte) === 0) return '0 GB';
-  const gb = byte / (1024 ** 3); // Convert bytes to GB
-  return `${gb} GB`;
+  
+  byte = parseInt(byte);
+  
+  // Handle zero case
+  if (!byte || byte === 0) return '0 B';
+  
+  // Define units
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const k = 1024;
+  
+  // Calculate which unit to use
+  const i = Math.floor(Math.log(byte) / Math.log(k));
+  const value = byte / Math.pow(k, i);
+  
+  // Format with 2 decimal places
+  return `${value.toFixed(2)} ${units[i]}`;
 }
-
-// export function formatBytes(bytes) {
-//   if (!bytes || bytes === 0) return '0 GB';
-//   const gb = bytes / (1024 ** 3); // bytes → GB
-//   return `${gb.toFixed(2)} GB`;
-// }
 
 /**
  * Calculates CPU efficiency percentage
