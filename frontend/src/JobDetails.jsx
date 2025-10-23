@@ -258,17 +258,28 @@ export default function JobDetails() {
                       strokeLinecap="round"
                       className={`${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
                         avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                        'text-red-600 dark:text-red-400'}`}
+                          'text-red-600 dark:text-red-400'}`}
                     />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className={`text-2xl font-bold ${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
                       avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                      'text-red-600 dark:text-red-400'}`}>
+                        'text-red-600 dark:text-red-400'}`}>
                       {avgCpu.toFixed(1)}%
                     </span>
                   </div>
                 </div>
+                {/* Recommendation note for CPU underutilization */}
+                {(avgCpu < 70) && (
+                  <div className="mt-2 text-center">
+                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                      {avgCpu < 40 ? 'Severe underutilization' : 'Moderate underutilization'}
+                    </p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                      Consider requesting fewer resources next time
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="flex flex-col items-center">
                 <label className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-4">Average Memory Usage</label>
@@ -285,17 +296,28 @@ export default function JobDetails() {
                       strokeLinecap="round"
                       className={`${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
                         avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                        'text-red-600 dark:text-red-400'}`}
+                          'text-red-600 dark:text-red-400'}`}
                     />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className={`text-2xl font-bold ${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
                       avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                      'text-red-600 dark:text-red-400'}`}>
+                        'text-red-600 dark:text-red-400'}`}>
                       {avgMem.toFixed(1)}%
                     </span>
                   </div>
                 </div>
+                {/* Recommendation note for Memory underutilization */}
+                {(avgMem < 70) && (
+                  <div className="mt-2 text-center">
+                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                      {avgMem < 40 ? 'Severe underutilization' : 'Moderate underutilization'}
+                    </p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                      Consider requesting fewer resources next time
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
