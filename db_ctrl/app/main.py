@@ -5,9 +5,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi_clerk_auth import ClerkConfig, ClerkHTTPBearer, HTTPAuthorizationCredentials
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
-from app.routers import core, test, psutil, jobs, summary
+from app.routers import jobs
+from app.auth import clerk_auth_guard
 
-app = FastAPI(title="HPC Sprint 1 Backend", version="0.3.0")
+app = FastAPI(title="HPC Sprint 2 Backend", version="0.3.0")
 
 # --- CORS ---
 app.add_middleware(
@@ -17,25 +18,10 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-# --- Health check (public) ---
-@app.get("/health")
-def health():
-    return {"ok": True}
-
 # --- Routers ---
-app.include_router(core.router)
-app.include_router(test.router)
-app.include_router(psutil.router)
 app.include_router(jobs.router)
-app.include_router(summary.router)
 
-# --- Clerk authentication setup ---
-clerk_config = ClerkConfig(
-    jwks_url="https://quiet-oarfish-12.clerk.accounts.dev/.well-known/jwks.json"
-)
-clerk_auth_guard = ClerkHTTPBearer(config=clerk_config)
-
-# --- Protected example endpoint ---
+# --- The /whoami endpoint ---
 @app.get("/whoami")
 async def whoami(credentials: HTTPAuthorizationCredentials = Depends(clerk_auth_guard)):
     """Return decoded user info from the Clerk JWT."""
