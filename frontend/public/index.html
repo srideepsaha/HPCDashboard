@@ -25,6 +25,36 @@
   <title>HPC Resource Dashboard</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Configure Tailwind for class-based dark mode
+    tailwind.config = {
+      darkMode: 'class'
+    };
+
+    // Initialize theme before React renders to prevent FOUC
+    (function () {
+      const savedTheme = localStorage.getItem('theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = savedTheme || (prefersDark ? 'dark' : 'light');
+
+      if (theme === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+
+    // Force dark mode to work by overriding Tailwind's media query approach
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = function (query) {
+      if (query === '(prefers-color-scheme: dark)') {
+        return {
+          matches: document.documentElement.classList.contains('dark'),
+          addListener: function () { },
+          removeListener: function () { }
+        };
+      }
+      return originalMatchMedia(query);
+    };
+  </script>
 </head>
 
 <body class="bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">

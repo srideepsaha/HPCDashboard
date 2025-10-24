@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import TimeSeriesChart from './components/TimeSeriesChart';
 import DataTable from './components/DataTable';
+import { useTheme } from './hooks/useTheme';
 import {
   formatBytes,
   calculateCpuEfficiency,
@@ -60,6 +61,7 @@ function ChartPanel({ data, metrics, averageLabel }) {
 export default function JobDetails() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '';
   const jobId = path.startsWith('/job/') ? path.split('/job/')[1] : null;
+  const { theme, toggleTheme } = useTheme();
 
   const [jobData, setJobData] = useState(null);
   const [timeSeriesData, setTimeSeriesData] = useState([]);
@@ -204,13 +206,28 @@ export default function JobDetails() {
             <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Job Details</h1>
           </div>
 
-          {/* All job information in one line */}
-          <div className="flex items-center gap-6 text-sm text-gray-600 dark:text-gray-300">
-            <span>Job ID: <span className="font-mono text-gray-900 dark:text-white">{jobId}</span></span>
-            <span>User: <span className="font-mono text-gray-900 dark:text-white">{jobData.user_id}</span></span>
-            <span>Queue: <span className="text-gray-900 dark:text-white">{jobData.queue}</span></span>
-            <span>Job: <span className="text-gray-900 dark:text-white">{jobData.job_name}</span></span>
-            <span>Project: <span className="text-gray-900 dark:text-white">{jobData.project}</span></span>
+          <div className="flex items-center gap-4">
+            {/* All job information in one line */}
+            <div className="flex items-center gap-6 text-sm text-gray-600 dark:text-gray-300">
+              <span>Job ID: <span className="font-mono text-gray-900 dark:text-white">{jobId}</span></span>
+              <span>User: <span className="font-mono text-gray-900 dark:text-white">{jobData.user_id}</span></span>
+              <span>Queue: <span className="text-gray-900 dark:text-white">{jobData.queue}</span></span>
+              <span>Job: <span className="text-gray-900 dark:text-white">{jobData.job_name}</span></span>
+              <span>Project: <span className="text-gray-900 dark:text-white">{jobData.project}</span></span>
+            </div>
+
+            {/* Theme toggle button */}
+            <button onClick={toggleTheme} className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600" title="Toggle dark mode">
+              {theme === 'dark' ? (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+              ) : (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                </svg>
+              )}
+            </button>
           </div>
         </div>
       </nav>
@@ -258,13 +275,13 @@ export default function JobDetails() {
                       strokeLinecap="round"
                       className={`${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
                         avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                        'text-red-600 dark:text-red-400'}`}
+                          'text-red-600 dark:text-red-400'}`}
                     />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className={`text-2xl font-bold ${avgCpu >= 70 ? 'text-green-600 dark:text-green-400' :
                       avgCpu >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                      'text-red-600 dark:text-red-400'}`}>
+                        'text-red-600 dark:text-red-400'}`}>
                       {avgCpu.toFixed(1)}%
                     </span>
                   </div>
@@ -285,13 +302,13 @@ export default function JobDetails() {
                       strokeLinecap="round"
                       className={`${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
                         avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                        'text-red-600 dark:text-red-400'}`}
+                          'text-red-600 dark:text-red-400'}`}
                     />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className={`text-2xl font-bold ${avgMem >= 70 ? 'text-green-600 dark:text-green-400' :
                       avgMem >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                      'text-red-600 dark:text-red-400'}`}>
+                        'text-red-600 dark:text-red-400'}`}>
                       {avgMem.toFixed(1)}%
                     </span>
                   </div>
