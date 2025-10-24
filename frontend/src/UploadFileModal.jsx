@@ -2,7 +2,7 @@
 // This component is now integrated into SubmitJobModal
 // Keeping this file for potential future standalone use
 import React from "react";
-import { postTestBulkFile } from "./api";
+import { postJobsBulkFile } from "./api";
 
 export default function UploadFileModal({ isOpen, onClose, onSuccess }) {
   const [file, setFile] = React.useState(null);
@@ -36,7 +36,7 @@ export default function UploadFileModal({ isOpen, onClose, onSuccess }) {
     }
     setBusy(true);
     try {
-      const result = await postTestBulkFile(file);
+      const result = await postJobsBulkFile(file);
       alert(`Inserted ${result.count} rows into /test`);
       onSuccess?.(result);
       onClose();
@@ -153,7 +153,7 @@ export default function UploadFileModal({ isOpen, onClose, onSuccess }) {
               <div>
                 <p className="text-sm font-medium text-blue-800 dark:text-blue-200">File Processing</p>
                 <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                  File will be sent to <code className="font-mono bg-blue-100 dark:bg-blue-800 px-1 rounded">/api/test/bulk</code> and stored in the{" "}
+                  File will be sent to <code className="font-mono bg-blue-100 dark:bg-blue-800 px-1 rounded">/api/ingest/buffer/bulk</code> and stored in the{" "}
                   <code className="font-mono bg-blue-100 dark:bg-blue-800 px-1 rounded">test</code> table.
                 </p>
               </div>

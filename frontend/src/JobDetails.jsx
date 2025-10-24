@@ -44,6 +44,19 @@ function useAspectHeight(ratio = 16 / 9) {
   return { ref, height };
 }
 
+/** Convert memory strings like "4294967296b", "4096mb", "4gb" → bytes */
+const parseMemToBytes = (s) => {
+  if (!s) return 0;
+  const str = String(s).trim().toLowerCase();
+  const num = parseFloat(str);
+  if (Number.isNaN(num)) return 0;
+  if (str.endsWith('gb')) return num * 1024 * 1024 * 1024;
+  if (str.endsWith('mb')) return num * 1024 * 1024;
+  if (str.endsWith('kb')) return num * 1024;
+  // plain "b" or no/unknown unit
+  return num;
+};
+
 /** Panel that renders a single metric chart at 16:9, full width of its column */
 function ChartPanel({ data, metrics, averageLabel }) {
   const { ref, height } = useAspectHeight(16 / 9);
@@ -176,12 +189,28 @@ export default function JobDetails() {
 
   // Build derived series for chart and averages (per-record calculations)
   const fallbackNumCpus = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
+
+  // Ensure mem% = rss_bytes_sum / booked_mem_bytes (derive bytes if missing)
   const derivedSeries = timeSeriesData.map(d => {
     const nCpus = Array.isArray(d.allowed_cpus) ? d.allowed_cpus.length : fallbackNumCpus;
-    const cpuPct = nCpus > 0 ? (d.system_cpu_efficiency / (nCpus * 100)) * 100 : 0;
-    const memPct = d.booked_mem_bytes > 0 ? (d.rss_bytes_sum / d.booked_mem_bytes) * 100 : 0;
+
+    const bookedBytes =
+      (typeof d.booked_mem_bytes === 'number' && d.booked_mem_bytes > 0)
+        ? d.booked_mem_bytes
+        : parseMemToBytes(d.booked_mem) ||
+          (typeof jobData.booked_mem_bytes === 'number' && jobData.booked_mem_bytes > 0
+            ? jobData.booked_mem_bytes
+            : parseMemToBytes(jobData.booked_mem));
+
+    const rssSum = typeof d.rss_bytes_sum === 'number' ? d.rss_bytes_sum : 0;
+    const sysEff = typeof d.system_cpu_efficiency === 'number' ? d.system_cpu_efficiency : 0;
+
+    const cpuPct = nCpus > 0 ? (sysEff / (nCpus * 100)) * 100 : 0;
+    const memPct = bookedBytes > 0 ? (rssSum / bookedBytes) * 100 : 0;
+
     return { t: d.t, cpu_eff_pct: cpuPct, mem_pct: memPct };
   });
+
   const avgCpu = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length) : 0;
   const avgMem = derivedSeries.length ? (derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length) : 0;
 
@@ -224,7 +253,7 @@ export default function JobDetails() {
                 </svg>
               ) : (
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 9.003 0 008.354-5.646z" />
                 </svg>
               )}
             </button>

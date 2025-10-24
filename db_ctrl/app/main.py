@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi_clerk_auth import ClerkConfig, ClerkHTTPBearer, HTTPAuthorizationCredentials
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
-from app.routers import core, test, psutil, jobs, summary
+from app.routers import jobs
 
 app = FastAPI(title="HPC Sprint 1 Backend", version="0.3.0")
 
@@ -23,11 +23,7 @@ def health():
     return {"ok": True}
 
 # --- Routers ---
-app.include_router(core.router)
-app.include_router(test.router)
-app.include_router(psutil.router)
 app.include_router(jobs.router)
-app.include_router(summary.router)
 
 # --- Clerk authentication setup ---
 clerk_config = ClerkConfig(

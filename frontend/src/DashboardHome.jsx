@@ -1,5 +1,5 @@
 import React from 'react';
-import { postTestBulk } from './api'; // <-- uses API_BASE ("/api" by default)
+import { postJobsBulkArray } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 
@@ -13,7 +13,6 @@ const kpis = [
 ];
 
 function CpuLineChart() {
-  // 7 days mock values
   const values = [42, 55, 60, 50, 62, 58, 59];
   const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const max = 100;
@@ -39,38 +38,22 @@ function CpuLineChart() {
         </linearGradient>
       </defs>
 
-      {/* Y grid lines and ticks */}
       {yTicks.map((t) => (
         <g key={t}>
-          <line
-            x1={margin.left}
-            y1={y(t)}
-            x2={width - margin.right}
-            y2={y(t)}
-            stroke="currentColor"
-            className="opacity-10"
-          />
-          <text x={margin.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-current text-[10px] opacity-70">
-            {t}
-          </text>
+          <line x1={margin.left} y1={y(t)} x2={width - margin.right} y2={y(t)} stroke="currentColor" className="opacity-10" />
+          <text x={margin.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-current text-[10px] opacity-70">{t}</text>
         </g>
       ))}
 
-      {/* Axes */}
       <line x1={margin.left} y1={height - margin.bottom} x2={width - margin.right} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
       <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
 
-      {/* X labels */}
       {labels.map((d, i) => (
-        <text key={d} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">
-          {d}
-        </text>
+        <text key={d} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
       ))}
 
-      {/* Line */}
       <polyline fill="none" stroke="url(#stroke)" strokeWidth="2.5" points={points} />
 
-      {/* Points and value labels */}
       {values.map((v, i) => (
         <g key={i}>
           <circle cx={x(i)} cy={y(v)} r={2.5} fill="#2563eb" />
@@ -80,7 +63,6 @@ function CpuLineChart() {
         </g>
       ))}
 
-      {/* Chart title */}
       <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">
         CPU efficiency (%)
       </text>
@@ -89,10 +71,8 @@ function CpuLineChart() {
 }
 
 function Heatmap() {
-  // 7 days x 12 bins (2-hour bins)
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const bins = Array.from({ length: 12 });
-  // fixed seed-like deterministic values
   function cellValue(d, b) {
     return (d * 17 + b * 29) % 100; // 0..99
   }
@@ -142,17 +122,29 @@ export default function DashboardHome() {
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
     alert('Job submitted successfully!');
-    // Redirect to job details page
     if (result.job_id) {
       window.location.href = `/job/${result.job_id}`;
     }
   };
 
-  // NEW: send sample rows to backend via /api/test/bulk
+  // Send sample rows: job_start -> logs -> job_end
   const handleSendSample = async () => {
     if (isPosting) return;
     setIsPosting(true);
     const rows = [
+      // job_start (REQUIRED)
+      {
+        event: "job_start",
+        user_id: "ss5270",
+        job_id: "151913322.gadi-pbs",
+        queue: "normal-exec",
+        job_name: "mpi_pi",
+        project: "nf33",
+        booked_walltime: "00:10:00",
+        booked_mem: "4294967296b",
+        t: 1759922070.0
+      },
+      // logs
       {
         user_id: "ss5270",
         job_id: "151913322.gadi-pbs",
@@ -164,6 +156,9 @@ export default function DashboardHome() {
         cpu_pct_sum: 280.513,
         rss_bytes_sum: 149229568,
         n_procs: 10,
+        system_percpu_pct: [70.0, 68.0, 71.5, 69.0],
+        tree_percpu_pct:   [68.0, 67.5, 70.2, 69.3],
+        system_cpu_efficiency: 280.5
       },
       {
         user_id: "ss5270",
@@ -176,12 +171,25 @@ export default function DashboardHome() {
         cpu_pct_sum: 253.988,
         rss_bytes_sum: 557727744,
         n_procs: 9,
+        system_percpu_pct: [63.0, 61.0, 65.5, 64.0],
+        tree_percpu_pct:   [62.5, 60.2, 64.8, 63.5],
+        system_cpu_efficiency: 254.0
       },
+      // job_end
+      {
+        event: "job_end",
+        user_id: "ss5270",
+        job_id: "151913322.gadi-pbs",
+        t: 1759922135.0,
+        exit_status: 0,
+        exit_reason: "finished",
+        su_actual: 0.05
+      }
     ];
     try {
-      const result = await postTestBulk(rows);
+      const result = await postJobsBulkArray(rows);
       console.log("Bulk insert result:", result);
-      alert(`Inserted ${result.count} rows into /test`);
+      alert(`Inserted ${result.inserted} rows into job_insert_buffer`);
     } catch (err) {
       console.error(err);
       alert(`Insert failed: ${err.message}`);
@@ -190,16 +198,16 @@ export default function DashboardHome() {
     }
   };
 
-  // Optional: quick fetch to view current /test data (through nginx proxy)
+  // quick view jobs
   const handleViewData = async () => {
     try {
-      const res = await fetch('/api/test');
+      const res = await fetch('/api/jobs?project=nf33');
       const json = await res.json();
-      console.log('Current /test:', json);
-      alert(`Fetched ${json?.test?.length ?? 0} rows (see console)`);
+      console.log('Jobs overview:', json);
+      alert(`Fetched ${json?.count ?? 0} job(s) (see console)`);
     } catch (e) {
       console.error(e);
-      alert('Failed to fetch /api/test');
+      alert('Failed to fetch /api/jobs');
     }
   };
 
@@ -249,14 +257,23 @@ export default function DashboardHome() {
               New Job
             </button>
 
-
-            {/* NEW: quick view of /api/test */}
+            {/* quick jobs view */}
             <button
               onClick={handleViewData}
               className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-              title="GET /api/test"
+              title="GET /api/jobs"
             >
-              View /test data
+              View jobs
+            </button>
+
+            {/* optional: send sample */}
+            <button
+              onClick={handleSendSample}
+              disabled={isPosting}
+              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+              title="POST sample to /api/ingest/buffer/bulk"
+            >
+              {isPosting ? 'Posting…' : 'Send sample'}
             </button>
 
             <button onClick={toggleTheme} className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600" title="Toggle dark mode">
@@ -288,7 +305,6 @@ export default function DashboardHome() {
                 )}
               </button>
 
-              {/* Notifications Dropdown */}
               {showNotifications && (
                 <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
                   <div className="p-4 border-b border-gray-200 dark:border-gray-700">
@@ -456,6 +472,7 @@ export default function DashboardHome() {
           </div>
         </section>
       </main>
+
       {selectedJob && (
         <div className="fixed inset-0 z-20 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/40" onClick={() => setSelectedJob(null)} />
@@ -505,9 +522,8 @@ export default function DashboardHome() {
       <SubmitJobModal
         isOpen={showSubmitModal}
         onClose={() => setShowSubmitModal(false)}
-        onSuccess={handleJobSubmitSuccess}
+        onSuccess={handleJobSubmitSuccess} // expects { job_id } or any object
       />
-
     </div>
   );
 }
