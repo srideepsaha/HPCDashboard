@@ -2,12 +2,103 @@ from __future__ import annotations
 from typing import Optional, List, Any, Dict, Tuple
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File, Body
+from fastapi.responses import StreamingResponse
 from ..storage import insert_json_rows, fetch_json_rows, execute_sql
-import json
+import json, asyncio, re
+from collections import defaultdict
+from datetime import datetime, timezone
+from decimal import Decimal  # added for timestamp fix
 
 router = APIRouter(tags=["jobs"])
 
-# ----------------- helpers -----------------
+# =========================
+# Live subscribers (SSE)
+# =========================
+
+_job_subs: dict[str, set[asyncio.Queue]] = defaultdict(set)
+_overview_subs: set[asyncio.Queue] = set()
+
+async def _broadcast_rows(rows: list[dict]):
+    """Fan out raw rows to per-job subscribers + ping overview."""
+    job_ids = set()
+    for r in rows:
+        jid = r.get("job_id")
+        if not jid:
+            continue
+        job_ids.add(jid)
+        for q in list(_job_subs.get(jid, [])):
+            try:
+                q.put_nowait(r)
+            except asyncio.QueueFull:
+                pass
+    for jid in job_ids:
+        await _broadcast_overview_card(jid)
+
+async def _broadcast_overview_card(job_id: str):
+    """Emit one row from vw_job_overview for dashboards/toasts."""
+    rows = fetch_json_rows(
+        "vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1"
+    )
+    if not rows:
+        return
+    card = rows[0]
+    for q in list(_overview_subs):
+        try:
+            q.put_nowait(card)
+        except asyncio.QueueFull:
+            pass
+
+def _sse_response(gen):
+    """Common SSE response with anti-buffering headers for proxies/CDNs."""
+    return StreamingResponse(
+        gen,
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+@router.get("/jobs/{job_id}/stream", summary="SSE: per-job live rows")
+async def job_stream(job_id: str):
+    q: asyncio.Queue = asyncio.Queue(maxsize=1000)
+    _job_subs[job_id].add(q)
+
+    async def gen():
+        try:
+            yield ":ok\n\n"
+            while True:
+                row = await q.get()
+                yield f"data: {json.dumps(row)}\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            _job_subs[job_id].discard(q)
+
+    return _sse_response(gen())
+
+@router.get("/jobs/stream", summary="SSE: overview (cards) for new/updated jobs")
+async def jobs_overview_stream():
+    q: asyncio.Queue = asyncio.Queue(maxsize=1000)
+    _overview_subs.add(q)
+
+    async def gen():
+        try:
+            yield ":ok\n\n"
+            while True:
+                card = await q.get()
+                yield f"data: {json.dumps(card)}\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            _overview_subs.discard(q)
+
+    return _sse_response(gen())
+
+# =========================
+# Helpers
+# =========================
 
 def _paginate(page: int, page_size: int) -> Tuple[int, int]:
     p = 1 if page < 1 else page
@@ -19,9 +110,124 @@ def _sort_clause(sort_by: str, sort_dir: str, allowed: Dict[str, str]) -> str:
     direction = "DESC" if str(sort_dir).lower() == "desc" else "ASC"
     return f"ORDER BY {col} {direction}"
 
-# ----------------- ingestion into buffer -----------------
-# The DB trigger moves these records into normalised tables automatically.
-# Do not read from job_insert_buffer.
+def _to_bytes(mem_val):
+    """Prefer numeric bytes, else parse strings like '4294967296b', '4096mb', '4gb'."""
+    if isinstance(mem_val, (int, float)):
+        return int(mem_val)
+    if isinstance(mem_val, str):
+        s = mem_val.strip().lower()
+        try:
+            num = float("".join(ch for ch in s if (ch.isdigit() or ch == ".")))
+        except Exception:
+            return None
+        if s.endswith("gb"):
+            return int(num * 1024**3)
+        if s.endswith("mb"):
+            return int(num * 1024**2)
+        if s.endswith("kb"):
+            return int(num * 1024)
+        return int(num)
+    return None
+
+def _normalize_allowed(val) -> List[int]:
+    """Ensure allowed_cpus is a list[int]."""
+    if isinstance(val, list):
+        return [int(v) for v in val if v is not None]
+    if isinstance(val, str):
+        s = val.strip()
+        try:
+            arr = json.loads(s)
+            if isinstance(arr, list):
+                return [int(v) for v in arr if v is not None]
+        except Exception:
+            pass
+        if "," in s:
+            parts = [p.strip() for p in s.split(",")]
+            out = []
+            for p in parts:
+                try:
+                    out.append(int(float(p)))
+                except Exception:
+                    pass
+            return out
+    return []
+
+def _per_sample_cpu_pct(row) -> Optional[float]:
+    spp = row.get("system_percpu_pct")
+    if isinstance(spp, list) and len(spp) > 0:
+        try:
+            vals = [float(x) for x in spp if x is not None]
+            if not vals:
+                return None
+            return sum(vals) / len(vals)
+        except Exception:
+            pass
+    eff = row.get("system_cpu_efficiency")
+    if eff is not None:
+        try:
+            eff = float(eff)
+            ncpus = len(_normalize_allowed(row.get("allowed_cpus")))
+            if ncpus > 0:
+                return eff / ncpus
+        except Exception:
+            return None
+    return None
+
+# --- Fixed timestamp normalization ----------------------------------------- #
+def _to_epoch_seconds(val) -> Optional[float]:
+    """
+    Convert DB 't' values to epoch seconds (UTC).
+    Accepts:
+      - int/float seconds or milliseconds
+      - Decimal seconds or milliseconds
+      - datetime (naive→assume UTC; aware→respect tz)
+      - digit-only strings of seconds or milliseconds (optional decimal)
+      - ISO strings (with/without timezone, supports 'Z')
+    """
+    if val is None:
+        return None
+
+    if isinstance(val, datetime):
+        dt = val
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+
+    if isinstance(val, (int, float, Decimal)):
+        v = float(val)
+        if not (v == v):  # NaN guard
+            return None
+        if v >= 1e12:
+            v /= 1000.0
+        return v if v > 0 else None
+
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            return None
+        if re.fullmatch(r"\d+(\.\d+)?", s):
+            try:
+                f = float(s)
+            except ValueError:
+                return None
+            if f >= 1e12:
+                f /= 1000.0
+            return f if f > 0 else None
+        try:
+            iso = s.replace("Z", "+00:00")
+            dt = datetime.fromisoformat(iso)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except ValueError:
+            return None
+
+    return None
+# -------------------------------------------------------------------------- #
+
+# =========================
+# Ingestion into buffer
+# =========================
 
 @router.post("/ingest/buffer/upload", summary="Upload NDJSON/JSON to job_insert_buffer")
 async def ingest_buffer_upload(file: UploadFile = File(...)):
@@ -35,18 +241,24 @@ async def ingest_buffer_bulk(body: bytes = Body(...)):
 
 @router.post("/ingest/buffer/record", summary="POST a single JSON object")
 async def ingest_buffer_record(payload: dict | List[dict] = Body(..., media_type="application/json")):
-    # Accept a single object or a one-element array
     if isinstance(payload, list):
         if len(payload) != 1:
             raise HTTPException(400, "Send exactly one object or use /bulk for arrays")
         payload = payload[0]
     if not isinstance(payload, dict):
         raise HTTPException(400, "Body must be a JSON object")
+
     inserted = insert_json_rows("job_insert_buffer", [payload])
+
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_broadcast_rows([payload]))
+    except RuntimeError:
+        pass
+
     return {"inserted": inserted, "mode": "single"}
 
 def _ingest_common(raw: str):
-    # Try strict JSON (object or array), otherwise NDJSON (one JSON per line)
     try:
         obj = json.loads(raw)
         rows = obj if isinstance(obj, list) else [obj]
@@ -54,10 +266,20 @@ def _ingest_common(raw: str):
         rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
     if not rows:
         raise HTTPException(400, "No valid JSON objects found")
+
     count = insert_json_rows("job_insert_buffer", rows)
+
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_broadcast_rows(rows))
+    except RuntimeError:
+        pass
+
     return {"inserted": count, "to": "job_insert_buffer"}
 
-# ----------------- jobs overview (via view) -----------------
+# =========================
+# Jobs overview (via view)
+# =========================
 
 @router.get("/jobs", summary="Jobs overview (filter/sort/paginate via DB view)")
 def jobs_overview(
@@ -68,8 +290,7 @@ def jobs_overview(
     sort_dir: str = Query("desc", regex="^(asc|desc)$"),
     page: int = 1,
     page_size: int = 20,
-):    
-    # Backed by a view like vw_job_overview (column-based) or vw_job_overview_json (JSON 'data'). 
+):
     conds: List[str] = []
     params: List[Any] = []
     if project:
@@ -90,36 +311,89 @@ def jobs_overview(
     }
     order_sql = _sort_clause(sort_by, sort_dir, sort_map)
 
-    # Server-side pagination
     off, lim = _paginate(page, page_size)
     order_sql += " LIMIT %s OFFSET %s"
     params_ext = params + [lim, off]
 
-    # fetch_json_rows accepts a "table" string plus optional where/order.
-    # Passing "vw_job_overview{WHERE...}" to select from a view.
     rows = fetch_json_rows("vw_job_overview" + where_sql, params=params_ext, order_sql=f" {order_sql}")
 
     return {
         "page": page,
         "page_size": page_size,
         "items": rows,
-        "count": len(rows)  # can add a separate COUNT(*) if the exact totals is needed
+        "count": len(rows)
     }
 
-# ----------------- job details & timeseries (via view) -----------------
+# =========================
+# Job details & timeseries
+# =========================
 
 @router.get("/jobs/{job_id}", summary="Job details with basic aggregates")
 def job_details(job_id: str):
-    # Select timeseries rows for the job from a detail view (column-based)
-    rows = fetch_json_rows("vw_job_detail", where_sql="job_id = %s", params=[job_id], order_sql="ORDER BY t ASC")
-    if not rows:
-        raise HTTPException(404, "Job not found")
+    rows = fetch_json_rows(
+        "vw_job_detail",
+        where_sql="job_id = %s",
+        params=[job_id],
+        order_sql="ORDER BY t ASC",
+    )
 
-    # Build a concise summary
+    if not rows:
+        ov = fetch_json_rows(
+            "vw_job_overview",
+            where_sql="job_id = %s",
+            params=[job_id],
+            order_sql="LIMIT 1",
+        )
+        if not ov:
+            raise HTTPException(404, "Job not found")
+
+        o = ov[0]
+        booked_mem_bytes = o.get("booked_mem_byte") or o.get("booked_mem_bytes")
+        if booked_mem_bytes is None:
+            booked_mem_bytes = _to_bytes(o.get("booked_mem"))
+
+        summary = {
+            "job_id": job_id,
+            "user": o.get("user_id") or o.get("user"),
+            "queue": o.get("queue"),
+            "job_name": o.get("job_name"),
+            "project": o.get("project"),
+            "start": None,
+            "end": None,
+            "mem_used_peak_bytes": None,
+            "booked_walltime": o.get("booked_walltime_display") or o.get("booked_walltime"),
+            "booked_walltime_sec": o.get("booked_walltime_sec"),
+            "booked_mem_bytes": booked_mem_bytes,
+            "booked_mem": o.get("booked_mem"),
+            "allowed_cpus": o.get("allowed_cpus") or [],
+            "cpu_avg_pct_system": None,
+            "cpu_peak_pct_system": None,
+        }
+        return {"summary": summary}
+
     try:
-        t_vals = [r["t"] for r in rows]
-        cpu_vals = [float(r["cpu_pct_sum"]) for r in rows if r.get("cpu_pct_sum") is not None]
+        t_vals_raw = [r["t"] for r in rows]
+        t_vals = []
+        for tv in t_vals_raw:
+            ts = _to_epoch_seconds(tv)
+            if ts is not None:
+                t_vals.append(ts)
+
         rss_vals = [int(r["rss_bytes_sum"]) for r in rows if r.get("rss_bytes_sum") is not None]
+        allowed_cpus = _normalize_allowed(rows[-1].get("allowed_cpus")) if rows else []
+
+        cpu_pct_samples: List[float] = []
+        for r in rows:
+            v = _per_sample_cpu_pct(r)
+            if v is not None:
+                cpu_pct_samples.append(v)
+
+        cpu_avg_pct_system = (sum(cpu_pct_samples) / len(cpu_pct_samples)) if cpu_pct_samples else None
+        cpu_peak_pct_system = (max(cpu_pct_samples) if cpu_pct_samples else None)
+
+        booked_mem_bytes = rows[0].get("booked_mem_bytes")
+        if booked_mem_bytes is None:
+            booked_mem_bytes = _to_bytes(rows[0].get("booked_mem"))
 
         summary = {
             "job_id": job_id,
@@ -127,14 +401,16 @@ def job_details(job_id: str):
             "queue": rows[0].get("queue"),
             "job_name": rows[0].get("job_name"),
             "project": rows[0].get("project"),
-            "start": min(t_vals),
-            "end": max(t_vals),
-            "cpu_pct_avg": (sum(cpu_vals) / len(cpu_vals)) if cpu_vals else None,
-            "cpu_pct_peak": max(cpu_vals) if cpu_vals else None,
+            "start": (min(t_vals) if t_vals else None),
+            "end": (max(t_vals) if t_vals else None),
             "mem_used_peak_bytes": max(rss_vals) if rss_vals else None,
             "booked_walltime": rows[0].get("booked_walltime"),
             "booked_walltime_sec": rows[0].get("booked_walltime_sec"),
-            "booked_mem_bytes": rows[0].get("booked_mem_bytes"),
+            "booked_mem_bytes": booked_mem_bytes,
+            "booked_mem": rows[0].get("booked_mem"),
+            "allowed_cpus": allowed_cpus,
+            "cpu_avg_pct_system": cpu_avg_pct_system,
+            "cpu_peak_pct_system": cpu_peak_pct_system,
         }
     except Exception as e:
         raise HTTPException(500, f"Failed to summarise job: {e}")
@@ -143,22 +419,59 @@ def job_details(job_id: str):
 
 @router.get("/jobs/{job_id}/timeseries", summary="CPU/Mem timeseries (for charts)")
 def job_timeseries(job_id: str):
-    rows = fetch_json_rows("vw_job_detail", where_sql="job_id = %s", params=[job_id], order_sql="ORDER BY t ASC")
+    rows = fetch_json_rows(
+        "vw_job_detail",
+        where_sql="job_id = %s",
+        params=[job_id],
+        order_sql="ORDER BY t ASC",
+    )
+
     if not rows:
-        raise HTTPException(404, "Job not found")
+        return {
+            "job_id": job_id,
+            "series": {
+                "t": [],
+                "rss_bytes_sum": [],
+                "n_procs": [],
+                "allowed_cpus": [],
+                "system_cpu_efficiency": [],
+                "system_percpu_pct": [],
+            },
+        }
+
+    t_vals, rss_bytes_sum, n_procs = [], [], []
+    sys_eff_list, sys_percpu_list = [], []
+
+    for r in rows:
+        t_vals.append(_to_epoch_seconds(r.get("t")))
+        rss_bytes_sum.append(r.get("rss_bytes_sum"))
+        n_procs.append(r.get("n_procs"))
+
+        eff = r.get("system_cpu_efficiency")
+        try:
+            eff = float(eff) if eff is not None else None
+        except Exception:
+            eff = None
+        sys_eff_list.append(eff)
+
+        spp = r.get("system_percpu_pct")
+        sys_percpu_list.append(spp if isinstance(spp, list) else None)
+
     series = {
-        "t": [r["t"] for r in rows],
-        "cpu_pct_sum": [r.get("cpu_pct_sum") for r in rows],
-        "rss_bytes_sum": [r.get("rss_bytes_sum") for r in rows],
-        "n_procs": [r.get("n_procs") for r in rows],
-        "allowed_cpus": rows[-1].get("allowed_cpus"),
+        "t": t_vals,
+        "rss_bytes_sum": rss_bytes_sum,
+        "n_procs": n_procs,
+        "allowed_cpus": _normalize_allowed(rows[-1].get("allowed_cpus")),
+        "system_cpu_efficiency": sys_eff_list,
+        "system_percpu_pct": sys_percpu_list,
     }
     return {"job_id": job_id, "series": series}
 
-# ----------------- delete job (DB function) -----------------
+# =========================
+# Delete job (DB function)
+# =========================
 
 @router.delete("/jobs/{job_id}", summary="Delete a job and all associated logs (uses DB function)")
 def delete_job(job_id: str):
-    # The DB provides a function that cascades deletes for the job_id
     execute_sql("SELECT delete_job_data(%s);", (job_id,))
     return {"status": "ok", "job_id": job_id}

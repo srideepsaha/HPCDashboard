@@ -5,8 +5,12 @@ import DashboardHome from './DashboardHome';
 import Profile from './Profile';
 import JobDetails from './JobDetails';
 import './App.css';
+
 import { useClerk, SignedIn } from '@clerk/clerk-react';
-import { useAuth, useUser } from '@clerk/clerk-react'; // Added useUser for automatic username
+import { useAuth, useUser } from '@clerk/clerk-react';
+
+import JobToasts from './components/JobToasts';
+import { useJobNotifications } from './hooks/useJobNotifications';
 
 function TestAuthButton() {
   const { getToken } = useAuth();
@@ -20,7 +24,6 @@ function TestAuthButton() {
       });
       const data = await res.json();
       console.log('Backend says:', data);
-      // pull username from the decoded claims returned by /whoami
       setUsername(data?.claims?.username || null);
       alert(`Backend says: ${JSON.stringify(data, null, 2)}`);
     } catch (err) {
@@ -46,7 +49,6 @@ function TestAuthButton() {
   );
 }
 
-// Shows username immediately from Clerk without calling the backend
 function SignedInUsername() {
   const { user } = useUser();
   if (!user) return null;
@@ -67,30 +69,43 @@ function App() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const { signOut } = useClerk();
 
-  if (path === '/signup') {
-    return <SignUp />;
-  }
-  if (path === '/signin') {
-    return <SignIn />;
-  }
-  if (path === '/dashboard') {
-    return <DashboardHome />;
-  }
-  if (path === '/profile') {
-    return <Profile />;
-  }
+  // --- Job notifications (overview SSE stream) ---
+  const { events, dismiss /*, dismissAll*/ } = useJobNotifications();
+
+  // Ask for native Notification permission once (optional)
+  React.useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+  }, []);
+
+  if (path === '/signup') return <SignUp />;
+  if (path === '/signin') return <SignIn />;
+  if (path === '/dashboard') return (
+    <>
+      <DashboardHome />
+      {/* Toasts float above dashboard */}
+      <JobToasts items={events} onDismiss={dismiss} />
+    </>
+  );
+  if (path === '/profile') return (
+    <>
+      <Profile />
+      <JobToasts items={events} onDismiss={dismiss} />
+    </>
+  );
   if (path.startsWith('/job/')) {
-    return <JobDetails />;
+    return (
+      <>
+        <JobDetails />
+        {/* Keep toasts visible on job page too */}
+        <JobToasts items={events} onDismiss={dismiss} />
+      </>
+    );
   }
 
-  const handleSignIn = () => {
-    window.location.href = '/signin';
-  };
-
-  const handleSignUp = () => {
-    window.location.href = '/signup';
-  };
-
+  const handleSignIn = () => { window.location.href = '/signin'; };
+  const handleSignUp = () => { window.location.href = '/signup'; };
   const handleSignOut = async () => {
     try {
       await signOut();
@@ -101,10 +116,7 @@ function App() {
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
-      <section
-        aria-label="Welcome Card"
-        className="w-full max-w-xl animate-fade-in"
-      >
+      <section aria-label="Welcome Card" className="w-full max-w-xl animate-fade-in">
         <div className="rounded-2xl border border-gray-200/70 bg-white/80 backdrop-blur shadow-xl p-8 md:p-10 dark:bg-gray-800/70 dark:border-gray-700">
           <header className="text-center mb-8">
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight">
@@ -129,20 +141,19 @@ function App() {
             <button
               type="button"
               onClick={handleSignUp}
-              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gray-800 transition-colors duration-200"
+              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
             >
               Sign Up
             </button>
             <button
               type="button"
               onClick={handleSignIn}
-              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60 dark:active:bg-gray-700 transition-colors duration-200"
+              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60"
             >
               Sign In
             </button>
           </div>
 
-          {/* Only show test button and automatic username when signed in */}
           <SignedIn>
             <div className="mt-6 text-center">
               <TestAuthButton />
@@ -157,6 +168,9 @@ function App() {
           </footer>
         </div>
       </section>
+
+      {/* Toasts visible on the landing page as well */}
+      <JobToasts items={events} onDismiss={dismiss} />
     </main>
   );
 }
