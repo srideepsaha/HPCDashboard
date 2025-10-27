@@ -265,11 +265,13 @@ async def ingest_buffer_upload(file: UploadFile = File(...), credentials = Depen
     return _ingest_common(raw)
 
 @router.post("/ingest/buffer/bulk", summary="POST NDJSON or JSON array body into job_insert_buffer")
-async def ingest_buffer_bulk(body: bytes = Body(...), credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
-    raw = body.decode("utf-8", errors="ignore")
+async def ingest_buffer_bulk(
+    raw: str = Body(..., media_type="text/plain", description="Paste NDJSON or a JSON array"),
+    credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None,
+):
     return _ingest_common(raw)
 
-@router.post("/ingest/buffer/record", summary="POST a single JSON object")
+@router.post("/ingest/buffer/record", summary="POST a single JSON object (requires job_start if job is new)")
 async def ingest_buffer_record(payload: dict | List[dict] = Body(..., media_type="application/json"), credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
     if isinstance(payload, list):
         if len(payload) != 1:
@@ -278,6 +280,32 @@ async def ingest_buffer_record(payload: dict | List[dict] = Body(..., media_type
     if not isinstance(payload, dict):
         raise HTTPException(400, "Body must be a JSON object")
 
+    job_id = payload.get("job_id")
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise HTTPException(400, "Missing or invalid 'job_id'")
+
+    # If this is the very first record for a job, it must be a job_start.
+    if payload.get("event") == "job_start":
+        inserted = insert_json_rows("job_insert_buffer", [payload])
+
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(_broadcast_rows([payload]))
+        except RuntimeError:
+            pass
+
+        return {"inserted": inserted, "job_id": job_id, "mode": "job_start"}
+
+    # If not a job_start, then check if the job already exists
+    exists = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+
+    if not exists:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": f"Job '{job_id}' has no prior job_start; insert a job_start record first."},
+        )
+
+    # if job already exists, insert this single record
     inserted = insert_json_rows("job_insert_buffer", [payload])
 
     try:
@@ -286,7 +314,7 @@ async def ingest_buffer_record(payload: dict | List[dict] = Body(..., media_type
     except RuntimeError:
         pass
 
-    return {"inserted": inserted, "mode": "single"}
+    return {"inserted": inserted, "job_id": job_id, "mode": "single record" }
 
 def _ingest_common(raw: str):
     try:
@@ -524,8 +552,25 @@ def job_timeseries(job_id: str, credentials = Depends(clerk_auth_guard) if clerk
 
 @router.delete("/jobs/{job_id}", summary="Delete a job and all associated logs (uses DB function)")
 def delete_job(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
-    # Only admins can delete
-    if not _is_admin(credentials.decoded):
-        raise HTTPException(403, "Admin only")
+    if not job_id:
+        raise HTTPException(400, "job_id is required")
+
+    decoded = credentials.decoded if clerk_auth_guard else {}
+    user_id = _identity(decoded) if clerk_auth_guard else None
+    admin = _is_admin(decoded) if clerk_auth_guard else False
+
+    # Check the user role and whether the job exists
+    if admin:
+        found = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+        if not found:
+            raise HTTPException(404, f"Job {job_id} not found")
+    else:
+        # Non-admin can delete only their own job
+        found = fetch_json_rows("vw_job_overview", where_sql="job_id = %s AND user_id = %s", params=[job_id, user_id], order_sql="LIMIT 1")
+        if not found:
+            raise HTTPException(404, f"Job {job_id} not found (or not owned by you)")
+
+    # Perform delete via DB function
     execute_sql("SELECT delete_job_data(%s);", (job_id,))
+
     return {"status": "ok", "job_id": job_id}
