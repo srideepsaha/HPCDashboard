@@ -39,7 +39,7 @@ LOG="psutil_${JOBID}.log"
   EPILOG="$WORKDIR/${JOB_NAME}.o${JOBNUM}"
 
   # 1) wait until the job leaves the scheduler (Q/R/E -> gone)
-  while qstat "$JOBID" >/dev/null 2>&1; do sleep 5; done
+  # while qstat "$JOBID" >/dev/null 2>&1; do sleep 5; done
 
   # 2) wait for the epilogue file to exist and be non-empty
   while [[ ! -s "$EPILOG" ]]; do sleep 2; done
@@ -53,18 +53,33 @@ LOG="psutil_${JOBID}.log"
     while ! grep -q "Service Units" "$EPILOG"; do sleep 2; done
   fi
 
-  # 4) parse and append a single NDJSON line with su_actual
+  # 4) parse and append a single NDJSON line with su_actual + exit fields
   su_actual=$(awk -F': *' '/^[[:space:]]*Service Units/ {print $2+0}' "$EPILOG" | head -n1)
-  if [[ -n "$su_actual" ]]; then
-    # avoid duplicate if rerun
-    if ! tail -n1 "$LOG" 2>/dev/null | grep -q '"event":"job_end".*"su_actual"'; then
 
-      printf '{"event":"job_end","user_id":"%s","job_id":"%s","su_actual":%.3f,"t":%.3f}\n' \
-            "$USER" "$JOBID" "$su_actual" "$(date +%s.%3N)" >> "$LOG"
-      echo "Appended su_actual=$su_actual → $LOG"
-    fi
+  # Everything after "Exit Status:"
+  exit_line=$(awk -F': *' '/^[[:space:]]*Exit Status/ {sub(/^[[:space:]]*/,"",$2); print $2; exit}' "$EPILOG")
+
+  # Check if the first token starts with a number
+  first_token=$(printf '%s\n' "$exit_line" | awk '{print $1}')
+  if [[ "$first_token" =~ ^-?[0-9]+$ ]]; then
+    exit_status=$first_token
+    exit_reason=$(printf '%s\n' "$exit_line" | sed -nE 's/^[^(]*\((.*)\).*/\1/p')
+    exit_reason=${exit_reason:-"Success"}
   else
-    echo "WARN: Could not parse Service Units from $EPILOG" >&2
+    # Non-numeric case: store whole line as reason
+    exit_status=-1
+    exit_reason="$exit_line"
+  fi
+
+  # Simple JSON escaping (for quotes/backslashes)
+  esc() { s=$1; s=${s//\\/\\\\}; s=${s//\"/\\\"}; printf '%s' "$s"; }
+  exit_reason_esc=$(esc "$exit_reason")
+
+  # Avoid duplicate if rerun
+  if ! tail -n1 "$LOG" 2>/dev/null | grep -q '"event":"job_end"'; then
+    printf '{"event":"job_end","user_id":"%s","job_id":"%s","su_actual":%.3f,"exit_status":%d,"exit_reason":"%s","t":%.3f}\n' \
+      "$USER" "$JOBID" "${su_actual:-0}" "$exit_status" "$exit_reason_esc" "$(date +%s.%3N)" >> "$LOG"
+    echo "Appended su_actual=$su_actual, exit_status=$exit_status, reason='${exit_reason:-}' → $LOG"
   fi
 } &
 
@@ -81,4 +96,4 @@ python3 tail_ndjson_to_http.py \
   --batch-size 1 \
   --poll-interval 0.5 \
   --idle-exit-seconds 600 \
-  --endpoint "${API_BASE%/}/test/bulk"
+  --endpoint "${API_BASE%/}/ingest/buffer/bulk"

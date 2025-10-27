@@ -61,17 +61,18 @@ p.add_argument("--user-id", default=os.environ.get("USER","unknown"))
 p.add_argument("--source-name", default="")
 p.add_argument("--batch-size", type=int, default=200)
 p.add_argument("--poll-interval", type=float, default=0.5)
-p.add_argument("--endpoint", default=None, help="Override full bulk URL; else BASE_URL + /test/bulk")
+p.add_argument("--endpoint", default=None, help="Override full bulk URL; else BASE_URL + /ingest/buffer/bulk")
 p.add_argument("--idle-exit-seconds", type=float, default=None, help="Exit after N secs with no new lines")
 args = p.parse_args()
 
 BASE_URL = os.environ.get("PSUTIL_INGEST_BASE_URL")
 if not BASE_URL and not args.endpoint:
     print("ERROR: set PSUTIL_INGEST_BASE_URL or pass --endpoint", file=sys.stderr); sys.exit(2)
-BULK_URL = args.endpoint or (BASE_URL.rstrip("/") + "/test/bulk")
+BULK_URL = args.endpoint or (BASE_URL.rstrip("/") + "/ingest/buffer/bulk")
 
 AUTH_TOKEN = os.environ.get("PSUTIL_INGEST_TOKEN")
-HEADERS = {"Content-Type":"application/json"}
+HEADERS = {"Content-Type": "application/x-ndjson"}
+# HEADERS = {"Content-Type":"application/json"}
 if AUTH_TOKEN: HEADERS["Authorization"] = f"Bearer {AUTH_TOKEN}"
 
 hostname = socket.gethostname()

@@ -14,7 +14,7 @@ cd "$PBS_O_WORKDIR"
 
 : "${SAMPLES_PER_CHUNK:=50000000}"
 : "${NUM_CHUNKS:=50}"
-: "${SLEEP_MS:=0}"
+: "${SLEEP_MS:=500}"
 
 module purge
 module load openmpi/4.1.5
