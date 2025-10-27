@@ -108,9 +108,15 @@ const normalizeRowForTable = (row, allowedCpus, bookedBytes) => {
     t: tSec,
   };
 
-  // event rows pass through untouched (and get an "event" marker)
+  // event rows pass through untouched — but KEEP important fields for UI
   if (row.event === 'job_start' || row.event === 'job_end') {
-    return { ...base, event: row.event };
+    return {
+      ...base,
+      event: row.event,
+      su_actual: row.su_actual != null ? Number(row.su_actual) : undefined,
+      exit_status: row.exit_status != null ? Number(row.exit_status) : undefined,
+      exit_reason: row.exit_reason ?? undefined,
+    };
   }
 
   // metric sample: compute cpu% and mem%
@@ -398,6 +404,14 @@ export default function JobDetails() {
     );
   }
 
+  // --- derive end-of-job info from any event rows present ---
+  const endEvents = timeSeriesData.filter(r => r.event === 'job_end');
+  const lastEnd = endEvents.length ? endEvents[endEvents.length - 1] : null;
+  const suActual = (lastEnd && typeof lastEnd.su_actual === 'number') ? lastEnd.su_actual : null;
+  const exitStatus = (lastEnd && typeof lastEnd.exit_status === 'number') ? lastEnd.exit_status : null;
+  const exitReason = lastEnd?.exit_reason || null;
+  const isSuccess = lastEnd ? (exitStatus === 0 || /success/i.test(String(exitReason))) : null;
+
   // Precomputed series + averages (live as rows append)
   const derivedSeries = timeSeriesData
     .filter(d => !d.event) // exclude start/end from charts
@@ -425,12 +439,14 @@ export default function JobDetails() {
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-6 text-sm text-gray-600 dark:text-gray-300">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-sm text-gray-600 dark:text-gray-300">
               <span>Job ID: <span className="font-mono text-gray-900 dark:text-white">{jobId}</span></span>
               <span>User: <span className="font-mono text-gray-900 dark:text-white">{jobData.user_id}</span></span>
               <span>Queue: <span className="text-gray-900 dark:text-white">{jobData.queue}</span></span>
               <span>Job: <span className="text-gray-900 dark:text-white">{jobData.job_name}</span></span>
               <span>Project: <span className="text-gray-900 dark:text-white">{jobData.project}</span></span>
+              {/* NEW: Service Units from last job_end */}
+              <span>Service Units: <span className="text-gray-900 dark:text-white">{suActual != null ? suActual.toFixed(3) : '—'}</span></span>
             </div>
 
             <button onClick={toggleTheme} className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:text-gray-100 dark:hover:bg-gray-600" title="Toggle dark mode">
@@ -469,10 +485,33 @@ export default function JobDetails() {
             </div>
           </div>
 
-          {/* Raw Data Table */}
+          {/* NEW: Job status banner from last job_end */}
+          {lastEnd && (
+            <div className={`rounded-lg p-4 ${isSuccess ? 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-200' : 'bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-200'}`}>
+              <div className="flex items-start gap-3">
+                <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  {isSuccess ? (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  ) : (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  )}
+                </svg>
+                <div>
+                  <div className="font-semibold">{isSuccess ? 'Job succeeded' : 'Job failed'}</div>
+                  <div className="text-sm mt-0.5">
+                    {exitReason ? exitReason : (isSuccess ? 'Success' : 'Failure')}
+                    {typeof exitStatus === 'number' ? ` (exit ${exitStatus})` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Raw Data Table (WITHOUT start/end rows) */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Uploaded Data</h2>
-            <DataTable rows={timeSeriesData} />
+            {/* Hide event rows in the table */}
+            <DataTable rows={timeSeriesData.filter(r => !r.event)} />
           </div>
 
           {/* Actions */}
