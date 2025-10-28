@@ -40,37 +40,43 @@ Returns decoded JWT claims.
 }
 ```
 
+#### GET `/jobs/{job_id}/stream` (auth required)
+Per-job live feed
+
+#### GET `/jobs/stream` (auth required)
+Overview stream
+
+
+#### Ingestion
+
+The /upload, /bulk endpoints have the same response body and code.
+
+*Note: 
+For each job, if the payload contains a job_start: insert it.
+Else (a normal psutil record): 
+  Check whether the job_id already exists in the DB (via vw_job_overview).
+    If it exists: insert the record.
+    If it doesn’t exist: reject with 400 and return a message asking to ingest a job_start record first.*
+
 #### POST `/ingest/buffer/upload` (auth required)
 Upload a file containing NDJSON or a JSON array.
 
-**Request**: `multipart/form-data`
-- `file`: the .txt file
+#### POST `/ingest/buffer/bulk` (auth required)
+Send NDJSON or JSON array in request body. The array may contain one or multiple records
 
 **Response (200 OK)**:
 ```json
 {
-  "inserted": 39,
-  "to": "job_insert_buffer"
+  "inserted": 39
 }
 ```
 
-#### POST `/ingest/buffer/bulk` (auth required)
-Send NDJSON or JSON array in request body.
-
-
-#### POST `/ingest/buffer/record` (auth required)
-Insert one JSON object.
-
-**Request**:
-```json
-{"user_id": "ss5270", "job_id": "ss5270.gadi-pbs", "t": 1760943262.2072484, "allowed_cpus": [25, 27, 36, 37], "cpu_pct_sum": 187.523, "rss_bytes_sum": 94842880, "n_procs": 9, "system_percpu_pct": [46.9, 51.0, 48.0, 51.0], "tree_percpu_pct": [45.3, 48.9, 45.9, 47.4], "system_cpu_efficiency": 196.9}
-```
-
-**Response (200 OK)**:
+**Response (400 Bad Request)**:
 ```json
 {
-  "inserted": 1,
-  "mode": "single"
+  "detail": {
+    "error": "Job mmctest.gadi-pbs, ss5271.gadi-pbs has no prior job_start; insert a job_start record first."
+  }
 }
 ```
 
@@ -146,6 +152,34 @@ Per-job summary (requests vs usage).
 }
 ```
 
+**Response (404 Not Found)**:
+```json
+{
+  "detail": "Job not found or not authorised"
+}
+```
+
+#### DELETE `/jobs/{job_id}`
+Deletes a job and its logs.
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok",
+  "job_id": "ss5270.gadi-pbs"
+}
+```
+
+**Response (404 Not Found)**:
+```json
+{
+  "detail": "Job abc.gadi-pbs not found"
+}
+```
+
+*Note: Non-admin can delete only their own job. Admin can delete all jobs.*
+
+
 #### GET `/jobs/{job_id}/timeseries` (auth required)
 Timeseries for charts.
 
@@ -164,19 +198,9 @@ Timeseries for charts.
 }
 ```
 
-#### GET `/jobs/{job_id}/stream` (auth required)
-Per-job live feed
-
-#### GET `/jobs/stream` (auth required)
-Overview stream
-
-#### DELETE `/jobs/{job_id}` (admin only)
-Deletes a job and its logs.
-
-**Response (200 OK)**:
+**Response (404 Not Found)**:
 ```json
 {
-  "status": "ok",
-  "job_id": "ss5271.gadi-pbs"
+  "detail": "Job not found or not authorised"
 }
 ```

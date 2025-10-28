@@ -121,6 +121,70 @@ async def jobs_overview_stream(credentials = Depends(clerk_auth_guard) if clerk_
 # Helpers
 # =========================
 
+def _job_exists(job_id: str) -> bool:
+    rows = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+    return bool(rows)
+
+def _parse_bulk_raw(raw: str) -> list[dict]:
+    # Try strict JSON first (object or array). Otherwise NDJSON.
+    try:
+        obj = json.loads(raw)
+        rows = obj if isinstance(obj, list) else [obj]
+    except Exception:
+        try:
+            rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
+        except Exception:
+            raise HTTPException(400, "No valid JSON objects found")
+    if not rows:
+        raise HTTPException(400, "No valid JSON objects found")
+    
+    # Validate each row is dict and has job_id
+    # Can comment out this block of code if there are performance issues
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict):
+            raise HTTPException(400, f"Record at index {i} is not a JSON object")
+        if not isinstance(r.get("job_id"), str) or not r["job_id"].strip():
+            raise HTTPException(400, f"Record at index {i} missing valid 'job_id'")
+    return rows
+
+def _job_started(rows: list[dict]) -> bool:
+    # For each job_id, ensure either the job already exists, or the first record for that job within this payload is a job_start.
+    first_seen: dict[str, dict] = {}   # first record for the job_id from this batch
+    jobs_not_started: list[str] = []   # job_ids that do not already exist or missing the job_start record
+
+    for r in rows:
+        jid = r["job_id"]
+        if jid not in first_seen:
+            first_seen[jid] = r
+
+    for jid, first in first_seen.items():
+        if _job_exists(jid):
+            continue
+        if first.get("event") != "job_start":
+            jobs_not_started.append(jid)
+
+    if jobs_not_started:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": f"Job {', '.join(jobs_not_started)} has no prior job_start; insert a job_start record first."},
+        )
+    
+    return True
+
+def _ingest_common(raw: str):
+    rows = _parse_bulk_raw(raw)
+    insert = _job_started(rows)
+    if insert:
+        count = insert_json_rows("job_insert_buffer", rows)
+
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(_broadcast_rows(rows))
+        except RuntimeError:
+            pass
+
+        return {"inserted": count}
+
 def _add_user_scope(conds: List[str], params: List[Any], decoded: dict):
     # Apply row-level access control based on JWT (user sees only their rows unless admin).
     if not _is_admin(decoded):
@@ -271,69 +335,45 @@ async def ingest_buffer_bulk(
 ):
     return _ingest_common(raw)
 
-@router.post("/ingest/buffer/record", summary="POST a single JSON object (requires job_start if job is new)")
-async def ingest_buffer_record(payload: dict | List[dict] = Body(..., media_type="application/json"), credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
-    if isinstance(payload, list):
-        if len(payload) != 1:
-            raise HTTPException(400, "Send exactly one object or use /bulk for arrays")
-        payload = payload[0]
-    if not isinstance(payload, dict):
-        raise HTTPException(400, "Body must be a JSON object")
+''' Use the /bulk endpoint to ingest a single record '''
+# @router.post("/ingest/buffer/record", summary="POST a single JSON object (requires job_start if job is new)")
+# async def ingest_buffer_record(payload: List[dict] = Body(..., media_type="application/json"), credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
 
-    job_id = payload.get("job_id")
-    if not isinstance(job_id, str) or not job_id.strip():
-        raise HTTPException(400, "Missing or invalid 'job_id'")
+#     job_id = payload.get("job_id")
+#     if not isinstance(job_id, str) or not job_id.strip():
+#         raise HTTPException(400, "Missing or invalid 'job_id'")
 
-    # If this is the very first record for a job, it must be a job_start.
-    if payload.get("event") == "job_start":
-        inserted = insert_json_rows("job_insert_buffer", [payload])
+#     # If this is the very first record for a job, it must be a job_start.
+#     if payload.get("event") == "job_start":
+#         inserted = insert_json_rows("job_insert_buffer", [payload])
 
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(_broadcast_rows([payload]))
-        except RuntimeError:
-            pass
+#         try:
+#             loop = asyncio.get_running_loop()
+#             loop.create_task(_broadcast_rows([payload]))
+#         except RuntimeError:
+#             pass
 
-        return {"inserted": inserted, "job_id": job_id, "mode": "job_start"}
+#         return {"inserted": inserted, "job_id": job_id, "mode": "job_start"}
 
-    # If not a job_start, then check if the job already exists
-    exists = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+#     # If not a job_start, then check if the job already exists
+#     exists = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
 
-    if not exists:
-        raise HTTPException(
-            status_code=400,
-            detail={"error": f"Job '{job_id}' has no prior job_start; insert a job_start record first."},
-        )
+#     if not exists:
+#         raise HTTPException(
+#             status_code=400,
+#             detail={"error": f"Job '{job_id}' has no prior job_start; insert a job_start record first."},
+#         )
 
-    # if job already exists, insert this single record
-    inserted = insert_json_rows("job_insert_buffer", [payload])
+#     # if job already exists, insert this single record
+#     inserted = insert_json_rows("job_insert_buffer", [payload])
 
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_broadcast_rows([payload]))
-    except RuntimeError:
-        pass
+#     try:
+#         loop = asyncio.get_running_loop()
+#         loop.create_task(_broadcast_rows([payload]))
+#     except RuntimeError:
+#         pass
 
-    return {"inserted": inserted, "job_id": job_id, "mode": "single record" }
-
-def _ingest_common(raw: str):
-    try:
-        obj = json.loads(raw)
-        rows = obj if isinstance(obj, list) else [obj]
-    except Exception:
-        rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
-    if not rows:
-        raise HTTPException(400, "No valid JSON objects found")
-
-    count = insert_json_rows("job_insert_buffer", rows)
-
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_broadcast_rows(rows))
-    except RuntimeError:
-        pass
-
-    return {"inserted": count, "to": "job_insert_buffer"}
+#     return {"inserted": inserted, "job_id": job_id, "mode": "single record" }
 
 # =========================
 # Jobs overview (via view)
