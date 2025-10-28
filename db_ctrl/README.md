@@ -80,6 +80,35 @@ Send NDJSON or JSON array in request body. The array may contain one or multiple
 }
 ```
 
+**Response (403 Forbidden)**:
+```json
+{
+  "detail": {
+    "error": "Non-admin users may only ingest their own job records.",
+    "violations": [
+      {
+        "index": 0,
+        "job_id": "ss5270.gadi-pbs",
+        "row_user_id": "ss5270",
+        "logged_in_user_id": "mmctest"
+      },
+      {
+        "index": 1,
+        "job_id": "ss5270.gadi-pbs",
+        "row_user_id": "ss5270",
+        "logged_in_user_id": "mmctest"
+      },
+      {
+        "index": 4,
+        "job_id": "ss5270.gadi-pbs",
+        "row_user_id": "ss5270",
+        "logged_in_user_id": "mmctest"
+      }
+    ]
+  }
+}
+```
+
 #### GET `/jobs` (auth required)
 List jobs for current user (or all, if admin).
 

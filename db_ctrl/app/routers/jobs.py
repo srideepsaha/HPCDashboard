@@ -66,6 +66,9 @@ def _sse_response(gen):
 
 @router.get("/jobs/{job_id}/stream", summary="SSE: per-job live rows")
 async def job_stream(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+    if not credentials: 
+        raise HTTPException(401, "Auth required")
+
     # User check: non-admin must own the job
     decoded = credentials.decoded
     user_id = _identity(decoded)
@@ -147,7 +150,7 @@ def _parse_bulk_raw(raw: str) -> list[dict]:
             raise HTTPException(400, f"Record at index {i} missing valid 'job_id'")
     return rows
 
-def _job_started(rows: list[dict]) -> bool:
+def _job_started(rows: list[dict]):
     # For each job_id, ensure either the job already exists, or the first record for that job within this payload is a job_start.
     first_seen: dict[str, dict] = {}   # first record for the job_id from this batch
     jobs_not_started: list[str] = []   # job_ids that do not already exist or missing the job_start record
@@ -169,21 +172,25 @@ def _job_started(rows: list[dict]) -> bool:
             detail={"error": f"Job {', '.join(jobs_not_started)} has no prior job_start; insert a job_start record first."},
         )
     
-    return True
-
-def _ingest_common(raw: str):
+def _ingest_common(raw: str, credentials):
+    # check format 
     rows = _parse_bulk_raw(raw)
-    insert = _job_started(rows)
-    if insert:
-        count = insert_json_rows("job_insert_buffer", rows)
+    # non-admin users may only upload their job records
+    if clerk_auth_guard:
+        _enforce_user_upload_scope(rows, credentials.decoded)
+    # enforce first-record rule per job_id
+    _job_started(rows)
 
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(_broadcast_rows(rows))
-        except RuntimeError:
-            pass
+    # if all ok, ingest the record
+    count = insert_json_rows("job_insert_buffer", rows)
 
-        return {"inserted": count}
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_broadcast_rows(rows))
+    except RuntimeError:
+        pass
+
+    return {"inserted": count}
 
 def _add_user_scope(conds: List[str], params: List[Any], decoded: dict):
     # Apply row-level access control based on JWT (user sees only their rows unless admin).
@@ -193,6 +200,33 @@ def _add_user_scope(conds: List[str], params: List[Any], decoded: dict):
             raise HTTPException(403, "Missing username in token")
         conds.append("user_id = %s")
         params.append(user_id)
+
+def _enforce_user_upload_scope(rows: List[dict], decoded: dict):
+    # Non-admin users may only ingest records that belong to their own user_id.    
+    if _is_admin(decoded):
+        return  # admins can ingest anything
+
+    user = _identity(decoded)
+    if not user:
+        raise HTTPException(403, "Missing username in token")
+
+    unauthorised: List[dict] = []
+
+    for idx, r in enumerate(rows):
+        jid = r.get("job_id")
+        row_user = r.get("user_id").strip()
+
+        if row_user != user:
+            unauthorised.append({"index": idx, "job_id": jid, "row_user_id": row_user, "logged_in_user_id": user})
+
+    if unauthorised:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "Non-admin users may only ingest their own job records.",
+                "violations": unauthorised
+            },
+        )
 
 def _paginate(page: int, page_size: int) -> Tuple[int, int]:
     p = 1 if page < 1 else page
@@ -326,54 +360,16 @@ def _to_epoch_seconds(val) -> Optional[float]:
 @router.post("/ingest/buffer/upload", summary="Upload NDJSON/JSON to job_insert_buffer")
 async def ingest_buffer_upload(file: UploadFile = File(...), credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
     raw = (await file.read()).decode("utf-8", errors="ignore")
-    return _ingest_common(raw)
+    return _ingest_common(raw,credentials)
 
-@router.post("/ingest/buffer/bulk", summary="POST NDJSON or JSON array body into job_insert_buffer")
+@router.post("/ingest/buffer/bulk", summary="POST NDJSON or JSON array text; enforces job_start and per-user upload scope")
 async def ingest_buffer_bulk(
     raw: str = Body(..., media_type="text/plain", description="Paste NDJSON or a JSON array"),
     credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None,
 ):
-    return _ingest_common(raw)
+    return _ingest_common(raw, credentials)
 
 ''' Use the /bulk endpoint to ingest a single record '''
-# @router.post("/ingest/buffer/record", summary="POST a single JSON object (requires job_start if job is new)")
-# async def ingest_buffer_record(payload: List[dict] = Body(..., media_type="application/json"), credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
-
-#     job_id = payload.get("job_id")
-#     if not isinstance(job_id, str) or not job_id.strip():
-#         raise HTTPException(400, "Missing or invalid 'job_id'")
-
-#     # If this is the very first record for a job, it must be a job_start.
-#     if payload.get("event") == "job_start":
-#         inserted = insert_json_rows("job_insert_buffer", [payload])
-
-#         try:
-#             loop = asyncio.get_running_loop()
-#             loop.create_task(_broadcast_rows([payload]))
-#         except RuntimeError:
-#             pass
-
-#         return {"inserted": inserted, "job_id": job_id, "mode": "job_start"}
-
-#     # If not a job_start, then check if the job already exists
-#     exists = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
-
-#     if not exists:
-#         raise HTTPException(
-#             status_code=400,
-#             detail={"error": f"Job '{job_id}' has no prior job_start; insert a job_start record first."},
-#         )
-
-#     # if job already exists, insert this single record
-#     inserted = insert_json_rows("job_insert_buffer", [payload])
-
-#     try:
-#         loop = asyncio.get_running_loop()
-#         loop.create_task(_broadcast_rows([payload]))
-#     except RuntimeError:
-#         pass
-
-#     return {"inserted": inserted, "job_id": job_id, "mode": "single record" }
 
 # =========================
 # Jobs overview (via view)
@@ -546,17 +542,7 @@ def job_timeseries(job_id: str, credentials = Depends(clerk_auth_guard) if clerk
     )
 
     if not rows:
-        return {
-            "job_id": job_id,
-            "series": {
-                "t": [],
-                "rss_bytes_sum": [],
-                "n_procs": [],
-                "allowed_cpus": [],
-                "system_cpu_efficiency": [],
-                "system_percpu_pct": [],
-            },
-        }
+        raise HTTPException(404, "Job not found or not authorised")
 
     t_vals, rss_bytes_sum, n_procs = [], [], []
     sys_eff_list, sys_percpu_list = [], []
