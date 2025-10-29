@@ -124,3 +124,9 @@ export async function fetchJobsOverview({
   if (!res.ok) throw new Error(`/jobs failed: ${res.status}`);
   return res.json(); // { page, page_size, items, count }
 }
+
+export async function fetchDashboardKpis() {
+  const res = await fetchWithAuth(`${API_BASE}/jobs/kpis`);
+  if (!res.ok) throw new Error(`/jobs/kpis failed: ${res.status}`);
+  return res.json();
+}
