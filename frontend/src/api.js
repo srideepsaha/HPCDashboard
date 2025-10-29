@@ -163,3 +163,14 @@ export async function fetchMemoryUtilizationSeries() {
   if (!res.ok) throw new Error(`/jobs/metrics/memory-utilization failed: ${res.status}`);
   return res.json();
 }
+
+export async function fetchUserNotifications({ limit = 10 } = {}) {
+  const qs = new URLSearchParams();
+  if (limit) {
+    qs.set("limit", String(Math.max(1, Math.min(limit, 50))));
+  }
+  const url = `${API_BASE}/jobs/notifications${qs.size ? `?${qs.toString()}` : ''}`;
+  const res = await fetchWithAuth(url);
+  if (!res.ok) throw new Error(`/jobs/notifications failed: ${res.status}`);
+  return res.json();
+}
