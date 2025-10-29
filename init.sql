@@ -1,12 +1,49 @@
+-------------------------------------------
+-- Sprint 1 tables
+-------------------------------------------
+CREATE TABLE IF NOT EXISTS test (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test1 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test2 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test3 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test4 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS test5 (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+
+CREATE TABLE IF NOT EXISTS time_report (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS job_resource (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
+CREATE TABLE IF NOT EXISTS pbs_final_snapshot (
+    id SERIAL PRIMARY KEY,
+    data JSON
+);
 CREATE TABLE IF NOT EXISTS psutil_usage (
     id SERIAL PRIMARY KEY,
     data JSON
 );
 
-CREATE TABLE IF NOT EXISTS job_summary (
-    id SERIAL PRIMARY KEY, 
-    data JSON
-);
+---
 
 -------------------------------------------
 -- Sprint 2 tables
@@ -28,12 +65,13 @@ CREATE TABLE IF NOT EXISTS job_insert_buffer (
 -------------------------------------------
 -- User Info
 -------------------------------------------
+CREATE EXTENSION IF NOT EXISTS citext;
 CREATE TABLE hpc_user (
     uid SERIAL PRIMARY KEY,
     status state DEFAULT 'active',			-- active, deleted
     created_on TIMESTAMP DEFAULT NOW(),
     last_modify_on TIMESTAMP DEFAULT NOW(),
-    user_id VARCHAR(15) UNIQUE NOT NULL,	-- build index on this
+    user_id citext UNIQUE NOT NULL,	-- build index on this
     firstname TEXT,				
     middlename TEXT,
     lastname TEXT,
@@ -235,11 +273,11 @@ BEGIN
         -- Ensure user exists
         SELECT hpu.uid INTO v_uid
         FROM hpc_user AS hpu
-        WHERE hpu.user_id = j->>'user_id';
+        WHERE hpu.user_id = LOWER(j->>'user_id');
 
         IF v_uid IS NULL THEN
             INSERT INTO hpc_user (user_id, created_on, last_modify_on)
-            VALUES (j->>'user_id', NOW(), NOW())
+            VALUES (LOWER(j->>'user_id'), NOW(), NOW())
             RETURNING uid INTO v_uid;
         END IF;
 
@@ -586,15 +624,18 @@ CREATE OR REPLACE VIEW vw_job_overview AS
 SELECT
     u.user_id,
     j.job_id,
+    j.queue,
+    j.job_name,
     j.project,
     AVG(pl.system_cpu_efficiency_display) AS avg_cpu_efficiency,
+    j.booked_mem_byte,
     j.booked_mem_gbyte_display AS booked_mem_gbyte,
     j.booked_walltime_display,
     j.status AS job_status
 FROM hpc_job j
 JOIN hpc_user u ON j.uid = u.uid
 LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
-GROUP BY u.user_id, j.job_id, j.project, j.booked_mem_gbyte_display, j.booked_walltime_display, j.status
+GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project, j.booked_mem_byte, j.booked_mem_gbyte_display, j.booked_walltime_display, j.status
 ORDER BY u.user_id, j.job_id;
 
 -------------------------------------------

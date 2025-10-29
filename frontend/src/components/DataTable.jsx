@@ -55,7 +55,7 @@ export default function DataTable({ rows }) {
 
     if (key === 'system_cpu_efficiency' && Number.isFinite(value)) {
       // this is sum of per-CPU busy%; keep as ratio (0–n)
-      return value.toFixed(3);
+      return value.toFixed(1);
     }
 
     if (Array.isArray(value)) {

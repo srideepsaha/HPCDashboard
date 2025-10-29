@@ -175,10 +175,7 @@ def _parse_bulk_raw(raw: str) -> list[dict]:
 def _job_started(rows: list[dict]):
     # For each job_id, ensure either the job already exists, or the first record for that job within this payload is a job_start.
     first_seen: dict[str, dict] = {}  # first record for the job_id from this batch
-    jobs_not_started: list[str] = (
-        []
-    )  # job_ids that do not already exist or missing the job_start record
-
+    jobs_not_started: list[str] = []
     for r in rows:
         jid = r["job_id"]
         if jid not in first_seen:
@@ -321,26 +318,67 @@ def _normalize_allowed(val) -> List[int]:
     return []
 
 
+# --- CPU helpers (match your definitions) ---------------------------------- #
+def _efficiency_sum(row) -> Optional[float]:
+    """
+    Return the SUM of per-CPU percentages (0..100*ncpus).
+    - If system_percpu_pct exists, sum it.
+    - Else, if row provides a ratio (0..1) via system_cpu_efficiency_display exposed
+      as 'system_cpu_efficiency' in the view, convert back to sum = ratio * ncpus * 100.
+    - Else return None.
+    """
+    spp = row.get("system_percpu_pct")
+    if isinstance(spp, list) and spp:
+        try:
+            vals = [float(x) for x in spp if x is not None]
+            return sum(vals) if vals else None
+        except Exception:
+            pass
+
+    eff = row.get("system_cpu_efficiency")
+    if eff is not None:
+        try:
+            eff = float(eff)
+        except (TypeError, ValueError):
+            eff = None
+
+        if eff is not None:
+            ncpus = len(_normalize_allowed(row.get("allowed_cpus")))
+            # Heuristic: view gives 0..1 display ratio; real sum can exceed 100 if ncpus>1
+            if ncpus > 0 and eff <= 1.5:
+                return eff * ncpus * 100.0
+            # If it's already a large number, assume caller sent the sum already
+            return eff
+
+    return None
+
+
 def _per_sample_cpu_pct(row) -> Optional[float]:
+    """
+    Per your rule:
+      - percentage per sample = sum(system_percpu_pct) / len(system_percpu_pct)
+      - if per-CPU array missing, use (efficiency_sum / ncpus)
+    """
     spp = row.get("system_percpu_pct")
     if isinstance(spp, list) and len(spp) > 0:
         try:
             vals = [float(x) for x in spp if x is not None]
             if not vals:
                 return None
-            return sum(vals) / len(vals)
+            return (sum(vals) / len(vals))
         except Exception:
             pass
-    eff = row.get("system_cpu_efficiency")
-    if eff is not None:
+
+    eff_sum = _efficiency_sum(row)
+    if eff_sum is not None:
         try:
-            eff = float(eff)
             ncpus = len(_normalize_allowed(row.get("allowed_cpus")))
             if ncpus > 0:
-                return eff / ncpus
+                return eff_sum / ncpus
         except Exception:
             return None
     return None
+# --------------------------------------------------------------------------- #
 
 
 # --- Fixed timestamp normalization ----------------------------------------- #
@@ -805,7 +843,7 @@ def jobs_memory_utilization(
                 date_trunc('day', jd.t) AS day_bucket,
                 CASE
                     WHEN jd.booked_mem_bytes > 0
-                    THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
+                    THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100) , 100)
                 END AS mem_pct
             FROM vw_job_detail jd
             JOIN scoped_jobs sj ON sj.job_id = jd.job_id
@@ -988,12 +1026,9 @@ def job_timeseries(
         rss_bytes_sum.append(r.get("rss_bytes_sum"))
         n_procs.append(r.get("n_procs"))
 
-        eff = r.get("system_cpu_efficiency")
-        try:
-            eff = float(eff) if eff is not None else None
-        except Exception:
-            eff = None
-        sys_eff_list.append(eff)
+        # Emit efficiency as SUM of per-CPU percentages (0..100*ncpus)
+        eff_sum = _efficiency_sum(r)
+        sys_eff_list.append(eff_sum)
 
         spp = r.get("system_percpu_pct")
         sys_percpu_list.append(spp if isinstance(spp, list) else None)
@@ -1003,7 +1038,7 @@ def job_timeseries(
         "rss_bytes_sum": rss_bytes_sum,
         "n_procs": n_procs,
         "allowed_cpus": _normalize_allowed(rows[-1].get("allowed_cpus")),
-        "system_cpu_efficiency": sys_eff_list,
+        "system_cpu_efficiency": sys_eff_list,  # SUM form, so frontend's eff/ncpus = per-core avg
         "system_percpu_pct": sys_percpu_list,
     }
     return {"job_id": job_id, "series": series}
