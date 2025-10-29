@@ -9,11 +9,13 @@ DB_CONFIG = {
     "user": "postgres_agent",
     "password": "BreadnButter-H18F-25T3-COMP9900",
     "host": "postgres",
-    "port": "5432"
+    "port": "5432",
 }
+
 
 def get_connection():
     return psycopg2.connect(**DB_CONFIG)
+
 
 def insert_json_rows(table: str, rows: List[dict]) -> int:
     conn = get_connection()
@@ -27,7 +29,10 @@ def insert_json_rows(table: str, rows: List[dict]) -> int:
         cur.close()
         conn.close()
 
-def fetch_json_rows(table: str, where_sql: str = "", params: List[Any] = (), order_sql: str = "") -> List[dict]:
+
+def fetch_json_rows(
+    table: str, where_sql: str = "", params: List[Any] = (), order_sql: str = ""
+) -> List[dict]:
     conn = get_connection()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     query = f"SELECT * FROM {table}"
@@ -42,18 +47,33 @@ def fetch_json_rows(table: str, where_sql: str = "", params: List[Any] = (), ord
     finally:
         cur.close()
         conn.close()
-    
+
+
+def fetch_sql(query: str, params: Tuple[Any, ...] = ()) -> List[Dict[str, Any]]:
+    """Run an arbitrary SELECT query and return rows as dicts."""
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    try:
+        cur.execute(query, params)
+        return cur.fetchall()
+    finally:
+        cur.close()
+        conn.close()
+
 
 def update_json_row(table: str, row_id: int, data: dict) -> bool:
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute(f"UPDATE {table} SET data = %s WHERE id = %s;", [json.dumps(data), row_id])
+        cur.execute(
+            f"UPDATE {table} SET data = %s WHERE id = %s;", [json.dumps(data), row_id]
+        )
         conn.commit()
         return cur.rowcount > 0
     finally:
         cur.close()
         conn.close()
+
 
 def delete_json_row(table: str, job_id: str) -> int:
     conn = get_connection()
@@ -66,6 +86,7 @@ def delete_json_row(table: str, job_id: str) -> int:
         cur.close()
         conn.close()
 
+
 def count_rows(table: str) -> int:
     conn = get_connection()
     cur = conn.cursor()
@@ -76,6 +97,7 @@ def count_rows(table: str) -> int:
         cur.close()
         conn.close()
 
+
 def execute_sql(query: str, params: tuple = ()):
     conn = get_connection()
     cur = conn.cursor()
@@ -85,5 +107,3 @@ def execute_sql(query: str, params: tuple = ()):
     finally:
         cur.close()
         conn.close()
-
-
