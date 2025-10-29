@@ -53,7 +53,7 @@ const normalizeCpuList = (val) => {
     try {
       const arr = JSON.parse(s);
       if (Array.isArray(arr)) return arr;
-    } catch {}
+    } catch { }
     if (s.includes(',')) {
       return s.split(',').map(x => Number(x.trim())).filter(n => Number.isFinite(n));
     }
@@ -90,21 +90,41 @@ const toEpochSeconds = (t) => {
 };
 
 /** Build one table row out of either an event (job_start / job_end) or a metric sample */
-const normalizeRowForTable = (row, allowedCpus, bookedBytes) => {
+const normalizeRowForTable = (row, allowedCpus, bookedBytes, fallbackMeta = {}) => {
   const tSec = toEpochSeconds(row.t);
+
+  const resolvedBookedBytesCandidates = [
+    row.booked_mem_bytes,
+    bookedBytes,
+    parseMemToBytes(row.booked_mem),
+    fallbackMeta.booked_mem_bytes,
+  ];
+  const resolvedBookedBytes = resolvedBookedBytesCandidates.find(
+    (val) => Number.isFinite(val) && val > 0,
+  );
+
+  const resolvedAllowedCpus = (() => {
+    if (Array.isArray(row.allowed_cpus) && row.allowed_cpus.length) {
+      return row.allowed_cpus;
+    }
+    if (Array.isArray(fallbackMeta.allowed_cpus) && fallbackMeta.allowed_cpus.length) {
+      return fallbackMeta.allowed_cpus;
+    }
+    return allowedCpus;
+  })();
 
   // base fields we want visible in table header columns
   const base = {
-    user_id: row.user_id ?? undefined,
-    job_id: row.job_id ?? undefined,
-    queue: row.queue ?? undefined,
-    job_name: row.job_name ?? undefined,
-    project: row.project ?? undefined,
-    booked_walltime: row.booked_walltime ?? undefined,
-    booked_walltime_sec: row.booked_walltime_sec ?? undefined,
-    booked_mem: row.booked_mem ?? undefined,
-    booked_mem_bytes: bookedBytes || parseMemToBytes(row.booked_mem) || undefined,
-    allowed_cpus: Array.isArray(row.allowed_cpus) ? row.allowed_cpus : allowedCpus,
+    user_id: row.user_id ?? fallbackMeta.user_id ?? undefined,
+    job_id: row.job_id ?? fallbackMeta.job_id ?? undefined,
+    queue: row.queue ?? fallbackMeta.queue ?? undefined,
+    job_name: row.job_name ?? fallbackMeta.job_name ?? undefined,
+    project: row.project ?? fallbackMeta.project ?? undefined,
+    booked_walltime: row.booked_walltime ?? fallbackMeta.booked_walltime ?? undefined,
+    booked_walltime_sec: row.booked_walltime_sec ?? fallbackMeta.booked_walltime_sec ?? undefined,
+    booked_mem: row.booked_mem ?? fallbackMeta.booked_mem ?? undefined,
+    booked_mem_bytes: resolvedBookedBytes ?? undefined,
+    allowed_cpus: resolvedAllowedCpus,
     t: tSec,
   };
 
@@ -128,7 +148,7 @@ const normalizeRowForTable = (row, allowedCpus, bookedBytes) => {
   let cpuPct = 0;
   if (per && per.length) {
     const vals = per.map(Number).filter(Number.isFinite);
-    if (vals.length) cpuPct = vals.reduce((a,b)=>a+b,0) / vals.length;
+    if (vals.length) cpuPct = vals.reduce((a, b) => a + b, 0) / vals.length;
   } else if (Number.isFinite(eff) && ncpus > 0) {
     cpuPct = eff / ncpus;
   }
@@ -212,6 +232,7 @@ export default function JobDetails() {
   const bookedBytesRef = useRef(0);
   const allowedCpusRef = useRef([]);
   const seenKeyRef = useRef(new Set()); // dedupe rows by (t,rss,cpuPct,eventType)
+  const metaDefaultsRef = useRef({});
 
   // Backend-first fetching
   useEffect(() => {
@@ -238,6 +259,19 @@ export default function JobDetails() {
 
         allowedCpusRef.current = allowed;
         bookedBytesRef.current = bookedBytesHeader;
+        const summaryMeta = {
+          user_id: summary.user ?? summary.user_id ?? undefined,
+          job_id: summary.job_id ?? jobId,
+          queue: summary.queue,
+          job_name: summary.job_name,
+          project: summary.project,
+          booked_walltime: summary.booked_walltime,
+          booked_walltime_sec: summary.booked_walltime_sec,
+          booked_mem: summary.booked_mem,
+          booked_mem_bytes: bookedBytesHeader,
+          allowed_cpus: allowed,
+        };
+        metaDefaultsRef.current = summaryMeta;
 
         // Build sample rows from the arrays
         const t = series.t || [];
@@ -254,7 +288,7 @@ export default function JobDetails() {
             allowed_cpus: allowed,
             booked_mem_bytes: bookedBytesHeader,
           };
-          return normalizeRowForTable(row, allowed, bookedBytesHeader);
+          return normalizeRowForTable(row, allowed, bookedBytesHeader, summaryMeta);
         });
 
         // (Optional) seed event rows from sessionStorage if present
@@ -265,9 +299,9 @@ export default function JobDetails() {
             const parsed = JSON.parse(seed);
             eventRows = parsed
               .filter((r) => r && (r.event === 'job_start' || r.event === 'job_end'))
-              .map((r) => normalizeRowForTable(r, allowed, bookedBytesHeader));
+              .map((r) => normalizeRowForTable(r, allowed, bookedBytesHeader, summaryMeta));
           }
-        } catch {}
+        } catch { }
 
         // Pre-fill dedupe set and state
         const withKeys = [...eventRows, ...sampleRows];
@@ -280,20 +314,21 @@ export default function JobDetails() {
           ].join('|');
           seenKeyRef.current.add(key);
         });
-        withKeys.sort((a,b) => (a.t ?? 0) - (b.t ?? 0));
+        withKeys.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
 
         if (cancelled) return;
 
         setJobData({
-          user_id: summary.user,
-          queue: summary.queue,
-          job_name: summary.job_name,
-          project: summary.project,
-          booked_walltime: summary.booked_walltime,
-          booked_walltime_sec: summary.booked_walltime_sec,
-          booked_mem_bytes: bookedBytesHeader,
+          user_id: summaryMeta.user_id,
+          queue: summaryMeta.queue,
+          job_name: summaryMeta.job_name,
+          project: summaryMeta.project,
+          booked_walltime: summaryMeta.booked_walltime,
+          booked_walltime_sec: summaryMeta.booked_walltime_sec,
+          booked_mem_bytes: summaryMeta.booked_mem_bytes,
+          booked_mem: summaryMeta.booked_mem,
           allowed_cpus: allowed,
-          job_id: summary.job_id,
+          job_id: summaryMeta.job_id,
         });
 
         setTimeSeriesData(withKeys);
@@ -334,7 +369,37 @@ export default function JobDetails() {
           if (b > 0) bookedBytesRef.current = b;
         }
 
-        const tableRow = normalizeRowForTable(row, allowedCpusRef.current, bookedBytesRef.current);
+        // Merge any metadata fields the stream sends so table rows stay populated
+        if (row) {
+          const metaUpdates = { ...metaDefaultsRef.current };
+          const candidateKeys = [
+            'user_id',
+            'job_id',
+            'queue',
+            'job_name',
+            'project',
+            'booked_walltime',
+            'booked_walltime_sec',
+            'booked_mem',
+          ];
+          candidateKeys.forEach((key) => {
+            if (row[key] != null) metaUpdates[key] = row[key];
+          });
+          if (bookedBytesRef.current > 0) {
+            metaUpdates.booked_mem_bytes = bookedBytesRef.current;
+          }
+          if (allowedCpusRef.current.length) {
+            metaUpdates.allowed_cpus = allowedCpusRef.current.slice();
+          }
+          metaDefaultsRef.current = metaUpdates;
+        }
+
+        const tableRow = normalizeRowForTable(
+          row,
+          allowedCpusRef.current,
+          bookedBytesRef.current,
+          metaDefaultsRef.current,
+        );
         const key = [
           tableRow.t ?? 'na',
           tableRow.rss_bytes_sum ?? 'na',
@@ -347,7 +412,7 @@ export default function JobDetails() {
 
         setTimeSeriesData(prev => {
           const next = prev.concat([tableRow]);
-          next.sort((a,b) => (a.t ?? 0) - (b.t ?? 0));
+          next.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
           return next;
         });
 
@@ -363,7 +428,7 @@ export default function JobDetails() {
     return () => es.close();
   }, [jobId]);
 
-  const handleBackToDashboard = () => { window.location.href = '/'; };
+  const handleBackToDashboard = () => { window.location.href = '/dashboard'; };
 
   if (loading) {
     return (
