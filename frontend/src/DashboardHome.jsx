@@ -5,9 +5,11 @@ import {
   fetchDashboardKpis,
   fetchCpuEfficiencySeries,
   fetchMemoryUtilizationSeries,
+  fetchUserNotifications,
 } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
+import { useClerk } from '@clerk/clerk-react';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
@@ -136,6 +138,7 @@ export default function DashboardHome() {
   const [isPosting, setIsPosting] = React.useState(false);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const { theme, toggleTheme } = useTheme();
+  const { signOut } = useClerk();
   const [kpiData, setKpiData] = React.useState({
     totalJobs: null,
     activeJobs: null,
@@ -153,6 +156,9 @@ export default function DashboardHome() {
   const [recentJobs, setRecentJobs] = React.useState([]);
   const [recentLoading, setRecentLoading] = React.useState(true);
   const [recentError, setRecentError] = React.useState(null);
+  const [notifications, setNotifications] = React.useState([]);
+  const [notificationsLoading, setNotificationsLoading] = React.useState(false);
+  const [notificationsError, setNotificationsError] = React.useState(null);
 
   const normalizeOverviewJob = React.useCallback((item) => {
     if (!item || typeof item !== 'object') {
@@ -214,6 +220,20 @@ export default function DashboardHome() {
     },
     [normalizeOverviewJob],
   );
+
+  const refreshNotifications = React.useCallback(async () => {
+    setNotificationsLoading(true);
+    setNotificationsError(null);
+    try {
+      const data = await fetchUserNotifications({ limit: 20 });
+      const items = Array.isArray(data?.items) ? data.items : [];
+      setNotifications(items);
+    } catch (err) {
+      setNotificationsError(err?.message || 'Failed to load notifications');
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, []);
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
@@ -312,6 +332,16 @@ export default function DashboardHome() {
     return () => controller.abort();
   }, [refreshRecentJobs]);
 
+  React.useEffect(() => {
+    refreshNotifications().catch(() => { });
+  }, [refreshNotifications]);
+
+  React.useEffect(() => {
+    if (showNotifications) {
+      refreshNotifications().catch(() => { });
+    }
+  }, [showNotifications, refreshNotifications]);
+
   // Send sample rows: job_start -> logs -> job_end
   const handleSendSample = async () => {
     if (isPosting) return;
@@ -400,12 +430,13 @@ export default function DashboardHome() {
     }
   };
 
-  const mockNotifications = [
-    { id: 1, message: 'Job 812345 completed successfully', time: '2 hours ago', type: 'success' },
-    { id: 2, message: 'Job 812346 incomplete - insufficient memory', time: '1 day ago', type: 'warning' },
-    { id: 3, message: 'New queue allocation approved', time: '1 week ago', type: 'info' },
-    { id: 4, message: 'System maintenance scheduled for tonight', time: '2 days ago', type: 'warning' },
-  ];
+  const handleLogout = async () => {
+    try {
+      await signOut();
+    } finally {
+      window.location.href = '/signin';
+    }
+  };
 
   function efficiencyColors(value) {
     if (!Number.isFinite(value)) {
@@ -436,6 +467,29 @@ export default function DashboardHome() {
     { label: 'Avg CPU efficiency', value: displayValue(kpiData.avgCpuEfficiency, formatPercent) },
     { label: 'Avg memory utilized', value: displayValue(kpiData.avgMemoryUtilized, formatPercent) },
   ];
+
+  const notificationCount = notifications.length;
+  const unreadNotifications = notifications.filter((n) => n && n.read === false).length;
+  const badgeCount = unreadNotifications || notificationCount;
+  const notificationBadge = badgeCount > 99 ? '99+' : String(badgeCount);
+
+  const formatNotificationTime = (iso) => {
+    if (!iso) return '—';
+    try {
+      return new Date(iso).toLocaleString();
+    } catch (e) {
+      return '—';
+    }
+  };
+
+  const notificationAccent = (status) => {
+    const value = (status || '').toLowerCase();
+    if (value.includes('complete') || value.includes('success')) return 'bg-green-500';
+    if (value.includes('fail') || value.includes('error')) return 'bg-red-500';
+    if (value.includes('active') || value.includes('running')) return 'bg-blue-500';
+    if (value.includes('queue')) return 'bg-yellow-500';
+    return 'bg-purple-500';
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -484,6 +538,13 @@ export default function DashboardHome() {
               )}
             </button>
 
+            <button
+              onClick={handleLogout}
+              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+            >
+              Logout
+            </button>
+
             {/* Notifications Bell */}
             <div className="relative">
               <button
@@ -494,34 +555,66 @@ export default function DashboardHome() {
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                 </svg>
-                {mockNotifications.length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
-                    {mockNotifications.length}
+                {badgeCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[1.25rem] h-5 px-1 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
+                    {notificationBadge}
                   </span>
                 )}
               </button>
 
               {showNotifications && (
                 <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
-                  <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                  <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
                     <h3 className="text-sm font-semibold">Notifications</h3>
+                    <button
+                      onClick={() => refreshNotifications().catch(() => { })}
+                      className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                    >
+                      Refresh
+                    </button>
                   </div>
                   <div className="max-h-64 overflow-y-auto">
-                    {mockNotifications.map((notification) => (
-                      <div key={notification.id} className="p-3 border-b border-gray-100 dark:border-gray-700/60 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700/40">
-                        <div className="flex items-start gap-3">
-                          <div className={`w-2 h-2 rounded-full mt-2 ${notification.type === 'success' ? 'bg-green-500' :
-                            notification.type === 'error' ? 'bg-red-500' :
-                              notification.type === 'warning' ? 'bg-yellow-500' :
-                                'bg-blue-500'
-                            }`}></div>
-                          <div className="flex-1">
-                            <p className="text-sm text-gray-900 dark:text-gray-100">{notification.message}</p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{notification.time}</p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                    {notificationsLoading ? (
+                      <div className="p-4 text-sm text-gray-500 dark:text-gray-400">Loading notifications…</div>
+                    ) : notificationsError ? (
+                      <div className="p-4 text-sm text-red-600 dark:text-red-400">{notificationsError}</div>
+                    ) : notifications.length === 0 ? (
+                      <div className="p-4 text-sm text-gray-500 dark:text-gray-400">You're all caught up.</div>
+                    ) : (
+                      notifications.map((notification) => {
+                        const jobId = notification?.job_id;
+                        const key = notification?.id || `${notification?.message}-${notification?.created_at}`;
+                        const dotClass = notificationAccent(notification?.job_status);
+                        const timestamp = formatNotificationTime(notification?.created_at);
+                        const goToJob = () => {
+                          if (jobId) {
+                            window.location.href = `/job/${encodeURIComponent(jobId)}`;
+                            setShowNotifications(false);
+                          }
+                        };
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={goToJob}
+                            className="w-full text-left p-3 border-b border-gray-100 dark:border-gray-700/60 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700/40"
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className={`w-2 h-2 rounded-full mt-2 ${dotClass}`}></div>
+                              <div className="flex-1">
+                                <p className="text-sm text-gray-900 dark:text-gray-100">{notification?.message || 'Notification'}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{timestamp}</p>
+                                {jobId && (
+                                  <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
+                                    View job {jobId}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                   <div className="p-3 border-t border-gray-200 dark:border-gray-700">
                     <button className="w-full text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
