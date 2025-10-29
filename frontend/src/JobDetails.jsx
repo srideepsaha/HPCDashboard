@@ -535,7 +535,7 @@ export default function JobDetails() {
           {/* Time Series Charts */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 md:p-8 shadow-sm">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 md:mb-6">Performance Metrics</h2>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
+            <div className="space-y-6">
               <ChartPanel data={derivedSeries} metrics={[{ key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' }]} averageLabel={`${avgCpu.toFixed(1)}%`} />
               <ChartPanel data={derivedSeries} metrics={[{ key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }]} averageLabel={`${avgMem.toFixed(1)}%`} />
             </div>
