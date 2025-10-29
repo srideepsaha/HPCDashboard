@@ -1,16 +1,10 @@
 import React from 'react';
-import { postJobsBulkArray, fetchJobsOverview } from './api';
+import { postJobsBulkArray, fetchJobsOverview, fetchDashboardKpis } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
-const kpis = [
-  { label: 'Total jobs', value: 128 },
-  { label: 'Active jobs', value: 3 },
-  { label: 'Avg CPU efficiency', value: '58%' },
-  { label: 'Avg memory utilized', value: '72%' },
-];
 
 function CpuLineChart() {
   const values = [42, 55, 60, 50, 62, 58, 59];
@@ -118,6 +112,14 @@ export default function DashboardHome() {
   const [isPosting, setIsPosting] = React.useState(false);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const { theme, toggleTheme } = useTheme();
+  const [kpiData, setKpiData] = React.useState({
+    totalJobs: null,
+    activeJobs: null,
+    avgCpuEfficiency: null,
+    avgMemoryUtilized: null,
+  });
+  const [kpiLoading, setKpiLoading] = React.useState(true);
+  const [kpiError, setKpiError] = React.useState(null);
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
@@ -127,10 +129,53 @@ export default function DashboardHome() {
     }
   };
 
+  React.useEffect(() => {
+    let cancelled = false;
+
+    const loadKpis = async () => {
+      setKpiLoading(true);
+      setKpiError(null);
+      try {
+        const data = await fetchDashboardKpis();
+        if (cancelled) return;
+        const numberOrNull = (val) => {
+          const num = Number(val);
+          return Number.isFinite(num) ? num : null;
+        };
+        setKpiData({
+          totalJobs: numberOrNull(data?.total_jobs) ?? 0,
+          activeJobs: numberOrNull(data?.active_jobs) ?? 0,
+          avgCpuEfficiency: numberOrNull(data?.avg_cpu_efficiency),
+          avgMemoryUtilized: numberOrNull(data?.avg_memory_utilized),
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setKpiError(err?.message || 'Failed to load dashboard metrics');
+        }
+      } finally {
+        if (!cancelled) {
+          setKpiLoading(false);
+        }
+      }
+    };
+
+    loadKpis();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Send sample rows: job_start -> logs -> job_end
   const handleSendSample = async () => {
     if (isPosting) return;
     setIsPosting(true);
+    const ingestToken = (sessionStorage.getItem('hpc_ingest_token') || '').trim();
+    if (!ingestToken) {
+      alert('Enter an ingest token in the "New Job" dialog before sending samples.');
+      setIsPosting(false);
+      return;
+    }
     const rows = [
       // job_start (REQUIRED)
       {
@@ -157,7 +202,7 @@ export default function DashboardHome() {
         rss_bytes_sum: 149229568,
         n_procs: 10,
         system_percpu_pct: [70.0, 68.0, 71.5, 69.0],
-        tree_percpu_pct:   [68.0, 67.5, 70.2, 69.3],
+        tree_percpu_pct: [68.0, 67.5, 70.2, 69.3],
         system_cpu_efficiency: 280.5
       },
       {
@@ -172,7 +217,7 @@ export default function DashboardHome() {
         rss_bytes_sum: 557727744,
         n_procs: 9,
         system_percpu_pct: [63.0, 61.0, 65.5, 64.0],
-        tree_percpu_pct:   [62.5, 60.2, 64.8, 63.5],
+        tree_percpu_pct: [62.5, 60.2, 64.8, 63.5],
         system_cpu_efficiency: 254.0
       },
       // job_end
@@ -187,7 +232,7 @@ export default function DashboardHome() {
       }
     ];
     try {
-      const result = await postJobsBulkArray(rows);
+  const result = await postJobsBulkArray(rows, ingestToken);
       console.log("Bulk insert result:", result);
       alert(`Inserted ${result.inserted} rows into job_insert_buffer`);
     } catch (err) {
@@ -239,6 +284,23 @@ export default function DashboardHome() {
     }
     return { bar: 'bg-red-600', text: 'text-red-600 dark:text-red-400' };
   }
+
+  const displayValue = (val, formatter) => {
+    if (val === null || val === undefined) {
+      return kpiLoading ? 'Loading…' : '—';
+    }
+    return formatter(val);
+  };
+
+  const formatCount = (val) => new Intl.NumberFormat().format(val);
+  const formatPercent = (val) => `${Number(val).toFixed(1)}%`;
+
+  const kpiCards = [
+    { label: 'Total jobs', value: displayValue(kpiData.totalJobs, formatCount) },
+    { label: 'Active jobs', value: displayValue(kpiData.activeJobs, formatCount) },
+    { label: 'Avg CPU efficiency', value: displayValue(kpiData.avgCpuEfficiency, formatPercent) },
+    { label: 'Avg memory utilized', value: displayValue(kpiData.avgMemoryUtilized, formatPercent) },
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -367,11 +429,14 @@ export default function DashboardHome() {
         </section>
 
         {/* KPIs */}
+        {kpiError && !kpiLoading && (
+          <p className="text-sm text-red-600 dark:text-red-400">Failed to load live metrics. Values may be unavailable.</p>
+        )}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {kpis.map((k) => (
-            <div key={k.label} className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
-              <div className="text-sm text-gray-600 dark:text-gray-300">{k.label}</div>
-              <div className="mt-1 text-2xl font-semibold">{k.value}</div>
+          {kpiCards.map((card) => (
+            <div key={card.label} className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
+              <div className="text-sm text-gray-600 dark:text-gray-300">{card.label}</div>
+              <div className="mt-1 text-2xl font-semibold">{card.value}</div>
             </div>
           ))}
         </section>
