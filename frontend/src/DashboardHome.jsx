@@ -121,15 +121,17 @@ function MetricLineChart({
 }
 
 function ProgressBar({ value, color = 'bg-blue-600' }) {
+  const numeric = Number(value);
+  const widthPercent = Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : 0;
+  const effectiveColor = Number.isFinite(numeric) ? color : 'bg-gray-300 dark:bg-gray-600';
   return (
     <div className="w-full h-2 bg-gray-200 rounded-full dark:bg-gray-700">
-      <div className={`h-2 ${color} rounded-full`} style={{ width: `${value}%` }} />
+      <div className={`h-2 ${effectiveColor} rounded-full`} style={{ width: `${widthPercent}%` }} />
     </div>
   );
 }
 
 export default function DashboardHome() {
-  const [selectedJob, setSelectedJob] = React.useState(null);
   const [showNotifications, setShowNotifications] = React.useState(false);
   const [isPosting, setIsPosting] = React.useState(false);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
@@ -148,6 +150,70 @@ export default function DashboardHome() {
   const [memorySeries, setMemorySeries] = React.useState({ points: [], start: null, end: null });
   const [memoryLoading, setMemoryLoading] = React.useState(true);
   const [memoryError, setMemoryError] = React.useState(null);
+  const [recentJobs, setRecentJobs] = React.useState([]);
+  const [recentLoading, setRecentLoading] = React.useState(true);
+  const [recentError, setRecentError] = React.useState(null);
+
+  const normalizeOverviewJob = React.useCallback((item) => {
+    if (!item || typeof item !== 'object') {
+      return null;
+    }
+    const toPercent = (val) => {
+      if (val === null || val === undefined) {
+        return null;
+      }
+      const num = Number(val);
+      if (!Number.isFinite(num)) {
+        return null;
+      }
+      const clamped = Math.max(0, Math.min(100, num));
+      return Number(clamped.toFixed(1));
+    };
+    const jobId = item.job_id || item.jobid || null;
+    const queueProject = [item.queue, item.project].filter(Boolean).join(' / ') || '—';
+    return {
+      id: jobId,
+      name: item.job_name || jobId || '—',
+      queueProject,
+      cpu: toPercent(item.avg_cpu_efficiency),
+      mem: toPercent(item.avg_mem_utilized),
+      wall: item.booked_walltime_display || item.booked_walltime || '—',
+      status: item.job_status ? String(item.job_status) : 'Unknown',
+    };
+  }, []);
+
+  const refreshRecentJobs = React.useCallback(
+    async ({ signal } = {}) => {
+      const isAborted = () => Boolean(signal?.aborted);
+      if (isAborted()) {
+        return 0;
+      }
+      setRecentLoading(true);
+      setRecentError(null);
+      try {
+        const json = await fetchJobsOverview({ page_size: 4, sort_dir: 'desc' });
+        if (isAborted()) {
+          return 0;
+        }
+        const items = Array.isArray(json?.items) ? json.items : [];
+        const mapped = items.map(normalizeOverviewJob).filter(Boolean);
+        if (!isAborted()) {
+          setRecentJobs(mapped);
+        }
+        return mapped.length;
+      } catch (err) {
+        if (!isAborted()) {
+          setRecentError(err?.message || 'Failed to load recent jobs');
+        }
+        throw err;
+      } finally {
+        if (!isAborted()) {
+          setRecentLoading(false);
+        }
+      }
+    },
+    [normalizeOverviewJob],
+  );
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
@@ -240,6 +306,12 @@ export default function DashboardHome() {
     };
   }, []);
 
+  React.useEffect(() => {
+    const controller = new AbortController();
+    refreshRecentJobs({ signal: controller.signal }).catch(() => { });
+    return () => controller.abort();
+  }, [refreshRecentJobs]);
+
   // Send sample rows: job_start -> logs -> job_end
   const handleSendSample = async () => {
     if (isPosting) return;
@@ -320,12 +392,11 @@ export default function DashboardHome() {
   // quick view jobs
   const handleViewData = async () => {
     try {
-      const json = await fetchJobsOverview({ project: 'nf33' });
-      console.log('Jobs overview:', json);
-      alert(`Fetched ${json?.count ?? 0} job(s) (see console)`);
+      const count = await refreshRecentJobs();
+      alert(`Fetched ${count} job(s).`);
     } catch (e) {
       console.error(e);
-      alert('Failed to fetch /api/jobs');
+      alert('Failed to refresh /api/jobs');
     }
   };
 
@@ -336,20 +407,10 @@ export default function DashboardHome() {
     { id: 4, message: 'System maintenance scheduled for tonight', time: '2 days ago', type: 'warning' },
   ];
 
-  const handleExportJob = (format) => {
-    if (!selectedJob) return;
-    console.log(`Exporting job ${selectedJob.id} as ${format}`);
-    alert(`Exporting job ${selectedJob.id} as ${format.toUpperCase()}`);
-  };
-
-  const recentJobs = [
-    { id: '812345', name: 'ProteinSim-Alpha', project: 'bio-queue', cpu: 76, mem: 64, wall: '01:42 / 02:00', status: 'Completed' },
-    { id: '812346', name: 'CFD-Turbulence', project: 'mech-queue', cpu: 45, mem: 80, wall: '03:10 / 04:00', status: 'Incomplete' },
-    { id: '812347', name: 'Genome-Map', project: 'bio-queue', cpu: 88, mem: 72, wall: '00:55 / 01:30', status: 'Completed' },
-    { id: '812348', name: 'MonteCarlo-Pi', project: 'math-queue', cpu: 33, mem: 28, wall: '00:20 / 00:45', status: 'Completed' },
-  ];
-
   function efficiencyColors(value) {
+    if (!Number.isFinite(value)) {
+      return { bar: 'bg-gray-300 dark:bg-gray-600', text: 'text-gray-500 dark:text-gray-400' };
+    }
     if (value >= 70) {
       return { bar: 'bg-green-600', text: 'text-green-600 dark:text-green-400' };
     }
@@ -595,44 +656,79 @@ export default function DashboardHome() {
                 </tr>
               </thead>
               <tbody>
-                {recentJobs.map((j) => (
-                  <tr
-                    key={j.id}
-                    className="border-t border-gray-100 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-700/40 cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setSelectedJob(j)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') setSelectedJob(j); }}
-                  >
-                    <td className="py-2 pr-4 font-mono">{j.id}</td>
-                    <td className="py-2 pr-4">{j.name}</td>
-                    <td className="py-2 pr-4">{j.project}</td>
-                    <td className="py-2 pr-4 min-w-[140px]">
-                      {(() => {
-                        const eff = efficiencyColors(j.cpu); return (
-                          <div className="flex items-center gap-2">
-                            <ProgressBar value={j.cpu} color={eff.bar} />
-                            <span className={`w-10 text-right ${eff.text}`}>{j.cpu}%</span>
-                          </div>
-                        );
-                      })()}
-                    </td>
-                    <td className="py-2 pr-4 min-w-[120px]">
-                      <div className="flex items-center gap-2">
-                        <ProgressBar value={j.mem} color="bg-purple-600" />
-                        <span className="w-10 text-right">{j.mem}%</span>
-                      </div>
-                    </td>
-                    <td className="py-2 pr-4">{j.wall}</td>
-                    <td className="py-2 pr-4">
-                      {j.status === 'Completed' ? (
-                        <span className="inline-flex items-center px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200">Completed</span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 text-xs rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-200">Incomplete</span>
-                      )}
-                    </td>
+                {recentLoading ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-gray-500 dark:text-gray-400">Loading recent jobs…</td>
                   </tr>
-                ))}
+                ) : recentError ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-red-600 dark:text-red-400">{recentError}</td>
+                  </tr>
+                ) : recentJobs.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-gray-500 dark:text-gray-400">No jobs have been ingested yet.</td>
+                  </tr>
+                ) : (
+                  recentJobs.map((job, idx) => {
+                    const hasId = Boolean(job.id);
+                    const navigateToJob = () => {
+                      if (!hasId) return;
+                      window.location.href = `/job/${encodeURIComponent(job.id)}`;
+                    };
+                    const cpuColors = efficiencyColors(job.cpu);
+                    const cpuLabel = Number.isFinite(job.cpu) ? `${job.cpu.toFixed(1)}%` : '—';
+                    const memLabel = Number.isFinite(job.mem) ? `${job.mem.toFixed(1)}%` : '—';
+                    const statusLabel = job.status || 'Unknown';
+                    const statusLower = statusLabel.toLowerCase();
+                    let statusClasses = 'bg-gray-200 text-gray-700 dark:bg-gray-700/60 dark:text-gray-200';
+                    if (statusLower.includes('complete')) {
+                      statusClasses = 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200';
+                    } else if (statusLower.includes('active') || statusLower.includes('running')) {
+                      statusClasses = 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200';
+                    } else if (statusLower.includes('fail') || statusLower.includes('error')) {
+                      statusClasses = 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200';
+                    } else if (statusLower.includes('incomplete') || statusLower.includes('queued')) {
+                      statusClasses = 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-200';
+                    }
+                    return (
+                      <tr
+                        key={job.id || job.name || idx}
+                        className={`border-t border-gray-100 dark:border-gray-700/60 ${hasId ? 'hover:bg-gray-50 dark:hover:bg-gray-700/40 cursor-pointer' : ''}`}
+                        role={hasId ? 'button' : undefined}
+                        tabIndex={hasId ? 0 : -1}
+                        onClick={hasId ? navigateToJob : undefined}
+                        onKeyDown={hasId ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            navigateToJob();
+                          }
+                        } : undefined}
+                      >
+                        <td className="py-2 pr-4 font-mono">{job.id || '—'}</td>
+                        <td className="py-2 pr-4">{job.name}</td>
+                        <td className="py-2 pr-4">{job.queueProject}</td>
+                        <td className="py-2 pr-4 min-w-[140px]">
+                          <div className="flex items-center gap-2">
+                            <ProgressBar value={job.cpu} color={cpuColors.bar} />
+                            <span className={`w-12 text-right ${cpuColors.text}`}>{cpuLabel}</span>
+                          </div>
+                        </td>
+                        <td className="py-2 pr-4 min-w-[120px]">
+                          <div className="flex items-center gap-2">
+                            <ProgressBar value={job.mem} color="bg-purple-600" />
+                            <span className="w-12 text-right">{memLabel}</span>
+                          </div>
+                        </td>
+                        <td className="py-2 pr-4">{job.wall}</td>
+                        <td className="py-2 pr-4">
+                          <span className={`inline-flex items-center px-2 py-0.5 text-xs rounded-full ${statusClasses}`}>
+                            {statusLabel}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -648,51 +744,6 @@ export default function DashboardHome() {
           </div>
         </section>
       </main>
-
-      {selectedJob && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setSelectedJob(null)} />
-          <div className="relative z-30 w-full max-w-lg mx-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl p-6">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-lg font-semibold">Job details</h4>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleExportJob('pdf')}
-                  className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
-                >
-                  Export PDF
-                </button>
-                <button
-                  onClick={() => handleExportJob('csv')}
-                  className="px-3 py-1.5 text-sm rounded-md bg-green-600 text-white hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600"
-                >
-                  Export CSV
-                </button>
-                <button onClick={() => setSelectedJob(null)} className="px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600">Close</button>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead className="text-left text-gray-600 dark:text-gray-300">
-                  <tr>
-                    <th className="py-2 pr-4">Field</th>
-                    <th className="py-2 pr-4">Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Job ID</td><td className="py-2 pr-4 font-mono">{selectedJob.id}</td></tr>
-                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Name</td><td className="py-2 pr-4">{selectedJob.name}</td></tr>
-                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Queue/Project</td><td className="py-2 pr-4">{selectedJob.project}</td></tr>
-                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">CPU</td><td className={`py-2 pr-4 ${efficiencyColors(selectedJob.cpu).text}`}>{selectedJob.cpu}%</td></tr>
-                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Memory</td><td className="py-2 pr-4">{selectedJob.mem}%</td></tr>
-                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Walltime</td><td className="py-2 pr-4">{selectedJob.wall}</td></tr>
-                  <tr className="border-t border-gray-100 dark:border-gray-700/60"><td className="py-2 pr-4">Status</td><td className="py-2 pr-4">{selectedJob.status}</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Submit Job Modal */}
       <SubmitJobModal
