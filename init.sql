@@ -65,12 +65,13 @@ CREATE TABLE IF NOT EXISTS job_insert_buffer (
 -------------------------------------------
 -- User Info
 -------------------------------------------
+CREATE EXTENSION IF NOT EXISTS citext;
 CREATE TABLE hpc_user (
     uid SERIAL PRIMARY KEY,
     status state DEFAULT 'active',			-- active, deleted
     created_on TIMESTAMP DEFAULT NOW(),
     last_modify_on TIMESTAMP DEFAULT NOW(),
-    user_id VARCHAR(15) UNIQUE NOT NULL,	-- build index on this
+    user_id citext UNIQUE NOT NULL,	-- build index on this
     firstname TEXT,				
     middlename TEXT,
     lastname TEXT,
@@ -276,7 +277,7 @@ BEGIN
 
         IF v_uid IS NULL THEN
             INSERT INTO hpc_user (user_id, created_on, last_modify_on)
-            VALUES (j->>'user_id', NOW(), NOW())
+            VALUES (LOWER(j->>'user_id'), NOW(), NOW())
             RETURNING uid INTO v_uid;
         END IF;
 
