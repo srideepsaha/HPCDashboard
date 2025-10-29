@@ -8,7 +8,12 @@ function getClerk() {
 async function bearerHeader() {
   const clerk = getClerk();
   try {
-    const token = await clerk?.session?.getToken({ template: "Authentication" });
+    // Ensure Clerk is loaded and force a fresh token to avoid 401/403 from stale cache
+    await clerk?.load?.();
+    const token = await clerk?.session?.getToken({
+      template: "Authentication",
+      skipCache: true,
+    });
     return token ? { Authorization: `Bearer ${token}` } : {};
   } catch {
     return {};

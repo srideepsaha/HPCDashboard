@@ -95,6 +95,23 @@ export async function fetchJob(jobId) {
 /** Fetch timeseries for charts. */
 export async function fetchJobTimeseries(jobId) {
   const r = await fetchWithAuth(`${API_BASE}/jobs/${encodeURIComponent(jobId)}/timeseries`);
+  if (r.status === 404) {
+    // No samples yet — show a friendly note and return empty series so UI can render immediately
+    // (UI stays unchanged; charts just have empty data until SSE rows arrive)
+    console.info(`Job ${jobId}: metrics not available yet — job starting soon…`);
+    return {
+      job_id: jobId,
+      note: "job starting soon…",
+      series: {
+        t: [],
+        rss_bytes_sum: [],
+        n_procs: [],
+        allowed_cpus: [],
+        system_cpu_efficiency: [],
+        system_percpu_pct: [],
+      },
+    };
+  }
   if (!r.ok) throw new Error(`Timeseries failed: ${r.status}`);
   return r.json(); // { job_id, series: { t, rss_bytes_sum, system_cpu_efficiency, system_percpu_pct, ... } }
 }

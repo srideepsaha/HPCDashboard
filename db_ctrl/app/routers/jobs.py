@@ -416,10 +416,8 @@ async def ingest_buffer_upload(
     summary="POST NDJSON or JSON array text; enforces job_start and per-user upload scope",
 )
 async def ingest_buffer_bulk(
-    raw: str = Body(
-        ..., media_type="text/plain", description="Paste NDJSON or a JSON array"
-    ),
-    credentials=Depends(ingest_or_clerk_guard) if ingest_or_clerk_guard else None,
+    raw: str = Body(..., media_type="text/plain", description="Paste NDJSON or a JSON array"),
+    credentials = Depends(ingest_or_clerk_guard)
 ):
     return _ingest_common(raw, credentials)
 

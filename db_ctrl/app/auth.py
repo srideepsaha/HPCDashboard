@@ -57,30 +57,23 @@ def _as_creds(username: str, is_admin: bool, auth_kind: str):
 async def ingest_or_clerk_guard(request: Request):
     """
     For ingest endpoints only:
-      - If Authorization is 'Bearer <INGEST_SHARED_SECRET>' (or X-Ingest-Token), accept and
-        synthesize a 'decoded' identity as INGEST_AS_USER (admin optional).
-      - Else, fall back to normal Clerk guard.
+      - If X-Ingest-Token is present, validate against INGEST_SHARED_SECRET and synthesize creds.
+      - Otherwise, use normal Clerk auth with the Authorization: Bearer <JWT> header.
     """
-    # Accept either header
-    authz = (request.headers.get("Authorization") or request.headers.get("authorization") or "").strip()
     x_ingest = (request.headers.get("X-Ingest-Token") or "").strip()
 
-    supplied = ""
-    if authz.lower().startswith("bearer "):
-        supplied = authz.split(" ", 1)[1].strip()
-    elif x_ingest:
-        supplied = x_ingest
-
-    if INGEST_SHARED_SECRET:
-        if supplied == INGEST_SHARED_SECRET:
-            if not INGEST_AS_USER:
-                raise HTTPException(status_code=403, detail="INGEST_AS_USER not configured")
-            is_admin = INGEST_IS_ADMIN or (INGEST_AS_USER in ADMIN_USERS)
-            return _as_creds(INGEST_AS_USER, is_admin, "ingest_shared_secret")
-        # Wrong token provided → fail fast
-        if supplied:
+    # Prefer explicit X-Ingest-Token for shared-secret mode
+    if x_ingest:
+        if not INGEST_SHARED_SECRET:
+            raise HTTPException(status_code=403, detail="INGEST_SHARED_SECRET not configured")
+        if x_ingest != INGEST_SHARED_SECRET:
             raise HTTPException(status_code=403, detail="Invalid Authentication Credentials")
+        if not INGEST_AS_USER:
+            raise HTTPException(status_code=403, detail="INGEST_AS_USER not configured")
 
-    # Fall back to Clerk when no shared-secret was provided
+        is_admin = INGEST_IS_ADMIN or (INGEST_AS_USER in ADMIN_USERS)
+        return _as_creds(INGEST_AS_USER, is_admin, "ingest_shared_secret")
+
+    # No X-Ingest-Token → treat Authorization as a Clerk JWT
     return await clerk_auth_guard(request)
 
