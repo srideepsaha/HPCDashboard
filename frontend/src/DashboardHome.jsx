@@ -1,27 +1,53 @@
 import React from 'react';
-import { postJobsBulkArray, fetchJobsOverview, fetchDashboardKpis } from './api';
+import { postJobsBulkArray, fetchJobsOverview, fetchDashboardKpis, fetchCpuEfficiencySeries } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
 
-function CpuLineChart() {
-  const values = [42, 55, 60, 50, 62, 58, 59];
-  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function CpuLineChart({ points, loading }) {
+  const data = Array.isArray(points) ? points : [];
   const max = 100;
   const width = 360;
   const height = 160;
   const margin = { top: 16, right: 16, bottom: 32, left: 32 };
   const innerW = width - margin.left - margin.right;
   const innerH = height - margin.top - margin.bottom;
+  const yTicks = [0, 20, 40, 60, 80, 100];
 
-  const stepX = innerW / (values.length - 1);
+  const labels = data.map((d) => {
+    try {
+      return new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' });
+    } catch {
+      return '';
+    }
+  });
+  const rawValues = data.map((d) => (typeof d.avg_cpu_efficiency === 'number' ? d.avg_cpu_efficiency : null));
+  const hasData = rawValues.some((v) => typeof v === 'number');
+
+  const sanitizedValues = [];
+  for (let i = 0; i < rawValues.length; i += 1) {
+    const current = rawValues[i];
+    if (typeof current === 'number') {
+      sanitizedValues.push(current);
+    } else {
+      sanitizedValues.push(i > 0 ? sanitizedValues[i - 1] : 0);
+    }
+  }
+
+  const stepX = sanitizedValues.length > 1 ? innerW / (sanitizedValues.length - 1) : innerW;
   const x = (i) => margin.left + i * stepX;
   const y = (v) => margin.top + (innerH - (v / max) * innerH);
-  const points = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const polylinePoints = sanitizedValues.map((v, i) => `${x(i)},${y(v)}`).join(' ');
 
-  const yTicks = [0, 20, 40, 60, 80, 100];
+  if (loading) {
+    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">Loading CPU efficiency…</div>;
+  }
+
+  if (!hasData) {
+    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">No CPU efficiency samples recorded in the last week.</div>;
+  }
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
@@ -43,17 +69,19 @@ function CpuLineChart() {
       <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
 
       {labels.map((d, i) => (
-        <text key={d} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
+        <text key={`${d}-${i}`} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
       ))}
 
-      <polyline fill="none" stroke="url(#stroke)" strokeWidth="2.5" points={points} />
+      <polyline fill="none" stroke="url(#stroke)" strokeWidth="2.5" points={polylinePoints} />
 
-      {values.map((v, i) => (
+      {sanitizedValues.map((v, i) => (
         <g key={i}>
           <circle cx={x(i)} cy={y(v)} r={2.5} fill="#2563eb" />
-          <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
-            {v}%
-          </text>
+          {typeof rawValues[i] === 'number' && (
+            <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
+              {rawValues[i].toFixed(1)}%
+            </text>
+          )}
         </g>
       ))}
 
@@ -120,6 +148,9 @@ export default function DashboardHome() {
   });
   const [kpiLoading, setKpiLoading] = React.useState(true);
   const [kpiError, setKpiError] = React.useState(null);
+  const [cpuSeries, setCpuSeries] = React.useState({ points: [], start: null, end: null });
+  const [cpuLoading, setCpuLoading] = React.useState(true);
+  const [cpuError, setCpuError] = React.useState(null);
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
@@ -159,7 +190,30 @@ export default function DashboardHome() {
       }
     };
 
+    const loadCpu = async () => {
+      setCpuLoading(true);
+      setCpuError(null);
+      try {
+        const data = await fetchCpuEfficiencySeries();
+        if (cancelled) return;
+        setCpuSeries({
+          points: Array.isArray(data?.points) ? data.points : [],
+          start: data?.start ?? null,
+          end: data?.end ?? null,
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setCpuError(err?.message || 'Failed to load CPU efficiency series');
+        }
+      } finally {
+        if (!cancelled) {
+          setCpuLoading(false);
+        }
+      }
+    };
+
     loadKpis();
+    loadCpu();
 
     return () => {
       cancelled = true;
@@ -232,7 +286,7 @@ export default function DashboardHome() {
       }
     ];
     try {
-  const result = await postJobsBulkArray(rows, ingestToken);
+      const result = await postJobsBulkArray(rows, ingestToken);
       console.log("Bulk insert result:", result);
       alert(`Inserted ${result.inserted} rows into job_insert_buffer`);
     } catch (err) {
@@ -446,10 +500,17 @@ export default function DashboardHome() {
           <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-medium">CPU efficiency (last 7 days)</h3>
-              <span className="text-xs text-gray-500">mock</span>
+              {cpuSeries.start && cpuSeries.end && (
+                <span className="text-xs text-gray-500">
+                  {cpuSeries.start} → {cpuSeries.end}
+                </span>
+              )}
             </div>
             <div className="mt-3">
-              <CpuLineChart />
+              <CpuLineChart points={cpuSeries.points} loading={cpuLoading} />
+              {cpuError && !cpuLoading && (
+                <p className="mt-2 text-xs text-red-600 dark:text-red-400">{cpuError}</p>
+              )}
             </div>
           </div>
           <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
