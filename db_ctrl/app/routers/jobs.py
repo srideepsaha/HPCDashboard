@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from ..storage import insert_json_rows, fetch_json_rows, execute_sql, fetch_sql
 import json, asyncio, re
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, timedelta
 from decimal import Decimal  # added for timestamp fix
 from app.auth import clerk_auth_guard, _is_admin, _identity, ingest_or_clerk_guard
 
@@ -416,8 +416,10 @@ async def ingest_buffer_upload(
     summary="POST NDJSON or JSON array text; enforces job_start and per-user upload scope",
 )
 async def ingest_buffer_bulk(
-    raw: str = Body(..., media_type="text/plain", description="Paste NDJSON or a JSON array"),
-    credentials = Depends(ingest_or_clerk_guard)
+    raw: str = Body(
+        ..., media_type="text/plain", description="Paste NDJSON or a JSON array"
+    ),
+    credentials=Depends(ingest_or_clerk_guard),
 ):
     return _ingest_common(raw, credentials)
 
@@ -551,6 +553,82 @@ def jobs_kpis(credentials=Depends(clerk_auth_guard) if clerk_auth_guard else Non
         "active_jobs": active_jobs,
         "avg_cpu_efficiency": _round_pct(row.get("avg_cpu_efficiency")),
         "avg_memory_utilized": _round_pct(row.get("avg_mem_utilized")),
+    }
+
+
+@router.get(
+    "/jobs/metrics/cpu-efficiency",
+    summary="Daily average CPU efficiency for the past seven days",
+)
+def jobs_cpu_efficiency(
+    credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None,
+):
+    if not credentials:
+        raise HTTPException(401, "Auth required")
+
+    decoded = credentials.decoded
+    user_id = _identity(decoded)
+    is_admin = _is_admin(decoded)
+
+    where_clause = ""
+    params: List[Any] = []
+
+    if not is_admin:
+        if not user_id:
+            raise HTTPException(403, "Missing username in token")
+        where_clause = "WHERE u.user_id = %s"
+        params.append(user_id)
+
+    query = f"""
+        WITH scoped_jobs AS (
+            SELECT j.job_id
+            FROM hpc_job j
+            JOIN hpc_user u ON u.uid = j.uid
+            {where_clause}
+        ),
+        samples AS (
+            SELECT
+                date_trunc('day', jd.t) AS day_bucket,
+                CASE
+                    WHEN cardinality(jd.allowed_cpus) > 0
+                    THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+                END AS cpu_pct
+            FROM vw_job_detail jd
+            JOIN scoped_jobs sj ON sj.job_id = jd.job_id
+            WHERE jd.t >= (CURRENT_DATE - INTERVAL '6 days')
+        )
+        SELECT day_bucket::date AS day, AVG(cpu_pct) AS avg_cpu_pct
+        FROM samples
+        GROUP BY day_bucket
+        ORDER BY day_bucket;
+    """
+
+    rows = fetch_sql(query, tuple(params))
+    day_map = {}
+    for row in rows:
+        day_val = row.get("day")
+        avg = row.get("avg_cpu_pct")
+        if day_val is None:
+            continue
+        day_map[day_val] = None if avg is None else round(float(avg), 1)
+
+    today = date.today()
+    start = today - timedelta(days=6)
+    points: List[Dict[str, Any]] = []
+    for idx in range(7):
+        current_day = start + timedelta(days=idx)
+        value = day_map.get(current_day)
+        points.append(
+            {
+                "date": current_day.isoformat(),
+                "avg_cpu_efficiency": value,
+            }
+        )
+
+    return {
+        "start": start.isoformat(),
+        "end": today.isoformat(),
+        "points": points,
     }
 
 
