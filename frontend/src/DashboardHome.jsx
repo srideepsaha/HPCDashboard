@@ -1,12 +1,31 @@
 import React from 'react';
-import { postJobsBulkArray, fetchJobsOverview, fetchDashboardKpis, fetchCpuEfficiencySeries } from './api';
+import {
+  postJobsBulkArray,
+  fetchJobsOverview,
+  fetchDashboardKpis,
+  fetchCpuEfficiencySeries,
+  fetchMemoryUtilizationSeries,
+} from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
 
-function CpuLineChart({ points, loading }) {
+function MetricLineChart({
+  points,
+  loading,
+  valueKey,
+  chartTitle,
+  gradientId,
+  gradientStops = [
+    { offset: '0%', color: '#60a5fa' },
+    { offset: '100%', color: '#2563eb' },
+  ],
+  dotColor = '#2563eb',
+  emptyMessage = 'No samples recorded in the last week.',
+  valueFormatter,
+}) {
   const data = Array.isArray(points) ? points : [];
   const max = 100;
   const width = 360;
@@ -23,7 +42,10 @@ function CpuLineChart({ points, loading }) {
       return '';
     }
   });
-  const rawValues = data.map((d) => (typeof d.avg_cpu_efficiency === 'number' ? d.avg_cpu_efficiency : null));
+  const rawValues = data.map((d) => {
+    const val = d ? d[valueKey] : null;
+    return typeof val === 'number' ? val : null;
+  });
   const hasData = rawValues.some((v) => typeof v === 'number');
 
   const sanitizedValues = [];
@@ -41,20 +63,26 @@ function CpuLineChart({ points, loading }) {
   const y = (v) => margin.top + (innerH - (v / max) * innerH);
   const polylinePoints = sanitizedValues.map((v, i) => `${x(i)},${y(v)}`).join(' ');
 
+  const formatValue =
+    typeof valueFormatter === 'function'
+      ? valueFormatter
+      : (v) => `${Number(v).toFixed(1)}%`;
+
   if (loading) {
-    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">Loading CPU efficiency…</div>;
+    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">Loading…</div>;
   }
 
   if (!hasData) {
-    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">No CPU efficiency samples recorded in the last week.</div>;
+    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">{emptyMessage}</div>;
   }
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
       <defs>
-        <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#60a5fa" />
-          <stop offset="100%" stopColor="#2563eb" />
+        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
+          {gradientStops.map(({ offset, color }) => (
+            <stop key={offset} offset={offset} stopColor={color} />
+          ))}
         </linearGradient>
       </defs>
 
@@ -72,57 +100,23 @@ function CpuLineChart({ points, loading }) {
         <text key={`${d}-${i}`} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
       ))}
 
-      <polyline fill="none" stroke="url(#stroke)" strokeWidth="2.5" points={polylinePoints} />
+      <polyline fill="none" stroke={`url(#${gradientId})`} strokeWidth="2.5" points={polylinePoints} />
 
       {sanitizedValues.map((v, i) => (
         <g key={i}>
-          <circle cx={x(i)} cy={y(v)} r={2.5} fill="#2563eb" />
+          <circle cx={x(i)} cy={y(v)} r={2.5} fill={dotColor} />
           {typeof rawValues[i] === 'number' && (
             <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
-              {rawValues[i].toFixed(1)}%
+              {formatValue(rawValues[i])}
             </text>
           )}
         </g>
       ))}
 
       <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">
-        CPU efficiency (%)
+        {chartTitle}
       </text>
     </svg>
-  );
-}
-
-function Heatmap() {
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const bins = Array.from({ length: 12 });
-  function cellValue(d, b) {
-    return (d * 17 + b * 29) % 100; // 0..99
-  }
-  function level(v) {
-    if (v > 75) return 'bg-green-600';
-    if (v > 50) return 'bg-green-500';
-    if (v > 25) return 'bg-green-400';
-    return 'bg-green-300';
-  }
-  return (
-    <div className="flex gap-3">
-      <div className="flex flex-col text-xs text-gray-500 dark:text-gray-400 pr-1">
-        {days.map((d) => (
-          <div key={d} className="h-5 flex items-center">{d}</div>
-        ))}
-      </div>
-      <div className="grid grid-rows-7 grid-flow-col gap-1">
-        {days.map((_, di) =>
-          bins.map((_, bi) => (
-            <div
-              key={`${di}-${bi}`}
-              className={`w-4 h-5 rounded-sm ${level(cellValue(di, bi))} opacity-80`}
-              title={`Load: ${cellValue(di, bi)}%`}
-            />
-          )),
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -151,6 +145,9 @@ export default function DashboardHome() {
   const [cpuSeries, setCpuSeries] = React.useState({ points: [], start: null, end: null });
   const [cpuLoading, setCpuLoading] = React.useState(true);
   const [cpuError, setCpuError] = React.useState(null);
+  const [memorySeries, setMemorySeries] = React.useState({ points: [], start: null, end: null });
+  const [memoryLoading, setMemoryLoading] = React.useState(true);
+  const [memoryError, setMemoryError] = React.useState(null);
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
@@ -212,8 +209,31 @@ export default function DashboardHome() {
       }
     };
 
+    const loadMemory = async () => {
+      setMemoryLoading(true);
+      setMemoryError(null);
+      try {
+        const data = await fetchMemoryUtilizationSeries();
+        if (cancelled) return;
+        setMemorySeries({
+          points: Array.isArray(data?.points) ? data.points : [],
+          start: data?.start ?? null,
+          end: data?.end ?? null,
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setMemoryError(err?.message || 'Failed to load memory utilization series');
+        }
+      } finally {
+        if (!cancelled) {
+          setMemoryLoading(false);
+        }
+      }
+    };
+
     loadKpis();
     loadCpu();
+    loadMemory();
 
     return () => {
       cancelled = true;
@@ -507,7 +527,19 @@ export default function DashboardHome() {
               )}
             </div>
             <div className="mt-3">
-              <CpuLineChart points={cpuSeries.points} loading={cpuLoading} />
+              <MetricLineChart
+                points={cpuSeries.points}
+                loading={cpuLoading}
+                valueKey="avg_cpu_efficiency"
+                chartTitle="CPU efficiency (%)"
+                gradientId="cpuStroke"
+                gradientStops={[
+                  { offset: '0%', color: '#60a5fa' },
+                  { offset: '100%', color: '#2563eb' },
+                ]}
+                dotColor="#2563eb"
+                emptyMessage="No CPU efficiency samples recorded in the last week."
+              />
               {cpuError && !cpuLoading && (
                 <p className="mt-2 text-xs text-red-600 dark:text-red-400">{cpuError}</p>
               )}
@@ -515,11 +547,30 @@ export default function DashboardHome() {
           </div>
           <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">Cluster activity heatmap</h3>
-              <span className="text-xs text-gray-500">mock</span>
+              <h3 className="text-sm font-medium">Memory utilized (last 7 days)</h3>
+              {memorySeries.start && memorySeries.end && (
+                <span className="text-xs text-gray-500">
+                  {memorySeries.start} → {memorySeries.end}
+                </span>
+              )}
             </div>
-            <div className="mt-3 overflow-x-auto">
-              <Heatmap />
+            <div className="mt-3">
+              <MetricLineChart
+                points={memorySeries.points}
+                loading={memoryLoading}
+                valueKey="avg_memory_utilized"
+                chartTitle="Memory utilized (%)"
+                gradientId="memoryStroke"
+                gradientStops={[
+                  { offset: '0%', color: '#6ee7b7' },
+                  { offset: '100%', color: '#10b981' },
+                ]}
+                dotColor="#059669"
+                emptyMessage="No memory utilization samples recorded in the last week."
+              />
+              {memoryError && !memoryLoading && (
+                <p className="mt-2 text-xs text-red-600 dark:text-red-400">{memoryError}</p>
+              )}
             </div>
           </div>
         </section>
