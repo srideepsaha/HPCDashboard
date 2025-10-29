@@ -3,7 +3,7 @@ from typing import Optional, List, Any, Dict, Tuple
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File, Body, Depends
 from fastapi.responses import StreamingResponse
-from ..storage import insert_json_rows, fetch_json_rows, execute_sql
+from ..storage import insert_json_rows, fetch_json_rows, execute_sql, fetch_sql
 import json, asyncio, re
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -18,6 +18,7 @@ router = APIRouter(tags=["jobs"])
 
 _job_subs: dict[str, set[asyncio.Queue]] = defaultdict(set)
 _overview_subs: list[dict] = []  # [{"q": queue, "user": str|None, "is_admin": bool}]
+
 
 async def _broadcast_rows(rows: list[dict]):
     """Fan out raw rows to per-job subscribers + ping overview."""
@@ -34,6 +35,7 @@ async def _broadcast_rows(rows: list[dict]):
                 pass
     for jid in job_ids:
         await _broadcast_overview_card(jid)
+
 
 async def _broadcast_overview_card(job_id: str):
     """Emit one row from vw_job_overview for dashboards/toasts."""
@@ -64,8 +66,11 @@ def _sse_response(gen):
         },
     )
 
+
 @router.get("/jobs/{job_id}/stream", summary="SSE: per-job live rows")
-async def job_stream(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+async def job_stream(
+    job_id: str, credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None
+):
     if not credentials:
         raise HTTPException(401, "Auth required")
 
@@ -99,8 +104,11 @@ async def job_stream(job_id: str, credentials = Depends(clerk_auth_guard) if cle
 
     return _sse_response(gen())
 
+
 @router.get("/jobs/stream", summary="SSE: overview (cards) for new/updated jobs")
-async def jobs_overview_stream(credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+async def jobs_overview_stream(
+    credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None,
+):
     # User check
     if not credentials:
         raise HTTPException(401, "Auth required")
@@ -128,13 +136,18 @@ async def jobs_overview_stream(credentials = Depends(clerk_auth_guard) if clerk_
 
     return _sse_response(gen())
 
+
 # =========================
 # Helpers
 # =========================
 
+
 def _job_exists(job_id: str) -> bool:
-    rows = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+    rows = fetch_json_rows(
+        "vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1"
+    )
     return bool(rows)
+
 
 def _parse_bulk_raw(raw: str) -> list[dict]:
     # Try strict JSON first (object or array). Otherwise NDJSON.
@@ -158,10 +171,13 @@ def _parse_bulk_raw(raw: str) -> list[dict]:
             raise HTTPException(400, f"Record at index {i} missing valid 'job_id'")
     return rows
 
+
 def _job_started(rows: list[dict]):
     # For each job_id, ensure either the job already exists, or the first record for that job within this payload is a job_start.
-    first_seen: dict[str, dict] = {}   # first record for the job_id from this batch
-    jobs_not_started: list[str] = []   # job_ids that do not already exist or missing the job_start record
+    first_seen: dict[str, dict] = {}  # first record for the job_id from this batch
+    jobs_not_started: list[str] = (
+        []
+    )  # job_ids that do not already exist or missing the job_start record
 
     for r in rows:
         jid = r["job_id"]
@@ -177,8 +193,11 @@ def _job_started(rows: list[dict]):
     if jobs_not_started:
         raise HTTPException(
             status_code=400,
-            detail={"error": f"Job {', '.join(jobs_not_started)} has no prior job_start; insert a job_start record first."},
+            detail={
+                "error": f"Job {', '.join(jobs_not_started)} has no prior job_start; insert a job_start record first."
+            },
         )
+
 
 def _ingest_common(raw: str, credentials):
     # check format
@@ -200,6 +219,7 @@ def _ingest_common(raw: str, credentials):
 
     return {"inserted": count}
 
+
 def _add_user_scope(conds: List[str], params: List[Any], decoded: dict):
     # Apply row-level access control based on JWT (user sees only their rows unless admin).
     if not _is_admin(decoded):
@@ -208,6 +228,7 @@ def _add_user_scope(conds: List[str], params: List[Any], decoded: dict):
             raise HTTPException(403, "Missing username in token")
         conds.append("user_id = %s")
         params.append(user_id)
+
 
 def _enforce_user_upload_scope(rows: List[dict], decoded: dict):
     # Non-admin users may only ingest records that belong to their own user_id.
@@ -225,26 +246,36 @@ def _enforce_user_upload_scope(rows: List[dict], decoded: dict):
         row_user = (r.get("user_id") or "").strip()
 
         if row_user != user:
-            unauthorised.append({"index": idx, "job_id": jid, "row_user_id": row_user, "logged_in_user_id": user})
+            unauthorised.append(
+                {
+                    "index": idx,
+                    "job_id": jid,
+                    "row_user_id": row_user,
+                    "logged_in_user_id": user,
+                }
+            )
 
     if unauthorised:
         raise HTTPException(
             status_code=403,
             detail={
                 "error": "Non-admin users may only ingest their own job records.",
-                "violations": unauthorised
+                "violations": unauthorised,
             },
         )
+
 
 def _paginate(page: int, page_size: int) -> Tuple[int, int]:
     p = 1 if page < 1 else page
     s = 1 if page_size < 1 else min(page_size, 200)
     return (p - 1) * s, s
 
+
 def _sort_clause(sort_by: str, sort_dir: str, allowed: Dict[str, str]) -> str:
     col = allowed.get(sort_by, "job_id")
     direction = "DESC" if str(sort_dir).lower() == "desc" else "ASC"
     return f"ORDER BY {col} {direction}"
+
 
 def _to_bytes(mem_val):
     """Prefer numeric bytes, else parse strings like '4294967296b', '4096mb', '4gb'."""
@@ -264,6 +295,7 @@ def _to_bytes(mem_val):
             return int(num * 1024)
         return int(num)
     return None
+
 
 def _normalize_allowed(val) -> List[int]:
     """Ensure allowed_cpus is a list[int]."""
@@ -288,6 +320,7 @@ def _normalize_allowed(val) -> List[int]:
             return out
     return []
 
+
 def _per_sample_cpu_pct(row) -> Optional[float]:
     spp = row.get("system_percpu_pct")
     if isinstance(spp, list) and len(spp) > 0:
@@ -308,6 +341,7 @@ def _per_sample_cpu_pct(row) -> Optional[float]:
         except Exception:
             return None
     return None
+
 
 # --- Fixed timestamp normalization ----------------------------------------- #
 def _to_epoch_seconds(val) -> Optional[float]:
@@ -359,43 +393,59 @@ def _to_epoch_seconds(val) -> Optional[float]:
             return None
 
     return None
+
+
 # -------------------------------------------------------------------------- #
 
 # =========================
 # Ingestion into buffer
 # =========================
 
+
 @router.post("/ingest/buffer/upload", summary="Upload NDJSON/JSON to job_insert_buffer")
 async def ingest_buffer_upload(
     file: UploadFile = File(...),
-    credentials = Depends(ingest_or_clerk_guard) if ingest_or_clerk_guard else None,
+    credentials=Depends(ingest_or_clerk_guard) if ingest_or_clerk_guard else None,
 ):
     raw = (await file.read()).decode("utf-8", errors="ignore")
     return _ingest_common(raw, credentials)
 
-@router.post("/ingest/buffer/bulk", summary="POST NDJSON or JSON array text; enforces job_start and per-user upload scope")
+
+@router.post(
+    "/ingest/buffer/bulk",
+    summary="POST NDJSON or JSON array text; enforces job_start and per-user upload scope",
+)
 async def ingest_buffer_bulk(
-    raw: str = Body(..., media_type="text/plain", description="Paste NDJSON or a JSON array"),
-    credentials = Depends(ingest_or_clerk_guard) if ingest_or_clerk_guard else None,
+    raw: str = Body(
+        ..., media_type="text/plain", description="Paste NDJSON or a JSON array"
+    ),
+    credentials=Depends(ingest_or_clerk_guard) if ingest_or_clerk_guard else None,
 ):
     return _ingest_common(raw, credentials)
 
-''' Use the /bulk endpoint to ingest a single record '''
+
+""" Use the /bulk endpoint to ingest a single record """
 
 # =========================
 # Jobs overview (via view)
 # =========================
 
+
 @router.get("/jobs", summary="Jobs overview (filter/sort/paginate via DB view)")
 def jobs_overview(
     project: Optional[str] = Query(None),
     queue: Optional[str] = Query(None),
-    status: Optional[str] = Query(None, description="e.g. active|completed|incomplete|deleted"),
-    sort_by: str = Query("job_id", regex="^(job_id|project|avg_cpu|booked_mem_gb|booked_walltime|job_status)$"),
+    status: Optional[str] = Query(
+        None, description="e.g. active|completed|incomplete|deleted"
+    ),
+    sort_by: str = Query(
+        "job_id",
+        regex="^(job_id|project|avg_cpu|booked_mem_gb|booked_walltime|job_status)$",
+    ),
     sort_dir: str = Query("desc", regex="^(asc|desc)$"),
     page: int = 1,
     page_size: int = 20,
-    credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None,
+    credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None,
 ):
     conds: List[str] = []
     params: List[Any] = []
@@ -426,21 +476,95 @@ def jobs_overview(
     order_sql += " LIMIT %s OFFSET %s"
     params_ext = params + [lim, off]
 
-    rows = fetch_json_rows("vw_job_overview" + where_sql, params=params_ext, order_sql=f" {order_sql}")
+    rows = fetch_json_rows(
+        "vw_job_overview" + where_sql, params=params_ext, order_sql=f" {order_sql}"
+    )
+
+    return {"page": page, "page_size": page_size, "items": rows, "count": len(rows)}
+
+
+@router.get("/jobs/kpis", summary="Aggregated dashboard KPIs for the current user")
+def jobs_kpis(credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None):
+    if not credentials:
+        raise HTTPException(401, "Auth required")
+
+    decoded = credentials.decoded
+    user_id = _identity(decoded)
+    is_admin = _is_admin(decoded)
+
+    where_clause = ""
+    params: List[Any] = []
+
+    if not is_admin:
+        if not user_id:
+            raise HTTPException(403, "Missing username in token")
+        where_clause = "WHERE u.user_id = %s"
+        params.append(user_id)
+
+    query = f"""
+        WITH scoped_jobs AS (
+            SELECT j.jid, j.job_id, j.status
+            FROM hpc_job j
+            JOIN hpc_user u ON u.uid = j.uid
+            {where_clause}
+        ),
+        per_job_metrics AS (
+            SELECT
+                jd.job_id,
+                AVG(
+                    CASE
+                        WHEN cardinality(jd.allowed_cpus) > 0 THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+                    END
+                ) AS avg_cpu_pct,
+                AVG(
+                    CASE
+                        WHEN jd.booked_mem_bytes > 0 THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
+                    END
+                ) AS avg_mem_pct
+            FROM vw_job_detail jd
+            JOIN scoped_jobs sj ON sj.job_id = jd.job_id
+            GROUP BY jd.job_id
+        )
+        SELECT
+            COUNT(*)::BIGINT AS total_jobs,
+            COUNT(*) FILTER (WHERE sj.status = 'active')::BIGINT AS active_jobs,
+            AVG(pjm.avg_cpu_pct) AS avg_cpu_efficiency,
+            AVG(pjm.avg_mem_pct) AS avg_mem_utilized
+        FROM scoped_jobs sj
+        LEFT JOIN per_job_metrics pjm ON pjm.job_id = sj.job_id;
+    """
+
+    rows = fetch_sql(query, tuple(params))
+    row = rows[0] if rows else {}
+
+    total_jobs = int(row.get("total_jobs") or 0)
+    active_jobs = int(row.get("active_jobs") or 0)
+
+    def _round_pct(val):
+        if val is None:
+            return None
+        try:
+            return round(float(val), 1)
+        except (TypeError, ValueError):
+            return None
 
     return {
-        "page": page,
-        "page_size": page_size,
-        "items": rows,
-        "count": len(rows)
+        "total_jobs": total_jobs,
+        "active_jobs": active_jobs,
+        "avg_cpu_efficiency": _round_pct(row.get("avg_cpu_efficiency")),
+        "avg_memory_utilized": _round_pct(row.get("avg_mem_utilized")),
     }
+
 
 # =========================
 # Job details & timeseries
 # =========================
 
+
 @router.get("/jobs/{job_id}", summary="Job details with basic aggregates")
-def job_details(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+def job_details(
+    job_id: str, credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None
+):
     conds = ["job_id = %s"]
     params: List[Any] = [job_id]
 
@@ -480,7 +604,8 @@ def job_details(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_au
             "start": None,
             "end": None,
             "mem_used_peak_bytes": None,
-            "booked_walltime": o.get("booked_walltime_display") or o.get("booked_walltime"),
+            "booked_walltime": o.get("booked_walltime_display")
+            or o.get("booked_walltime"),
             "booked_walltime_sec": o.get("booked_walltime_sec"),
             "booked_mem_bytes": booked_mem_bytes,
             "booked_mem": o.get("booked_mem"),
@@ -498,7 +623,9 @@ def job_details(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_au
             if ts is not None:
                 t_vals.append(ts)
 
-        rss_vals = [int(r["rss_bytes_sum"]) for r in rows if r.get("rss_bytes_sum") is not None]
+        rss_vals = [
+            int(r["rss_bytes_sum"]) for r in rows if r.get("rss_bytes_sum") is not None
+        ]
         allowed_cpus = _normalize_allowed(rows[-1].get("allowed_cpus")) if rows else []
 
         cpu_pct_samples: List[float] = []
@@ -507,8 +634,10 @@ def job_details(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_au
             if v is not None:
                 cpu_pct_samples.append(v)
 
-        cpu_avg_pct_system = (sum(cpu_pct_samples) / len(cpu_pct_samples)) if cpu_pct_samples else None
-        cpu_peak_pct_system = (max(cpu_pct_samples) if cpu_pct_samples else None)
+        cpu_avg_pct_system = (
+            (sum(cpu_pct_samples) / len(cpu_pct_samples)) if cpu_pct_samples else None
+        )
+        cpu_peak_pct_system = max(cpu_pct_samples) if cpu_pct_samples else None
 
         booked_mem_bytes = rows[0].get("booked_mem_bytes")
         if booked_mem_bytes is None:
@@ -536,8 +665,11 @@ def job_details(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_au
 
     return {"summary": summary}
 
+
 @router.get("/jobs/{job_id}/timeseries", summary="CPU/Mem timeseries (for charts)")
-def job_timeseries(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+def job_timeseries(
+    job_id: str, credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None
+):
     conds = ["job_id = %s"]
     params: List[Any] = [job_id]
 
@@ -583,12 +715,18 @@ def job_timeseries(job_id: str, credentials = Depends(clerk_auth_guard) if clerk
     }
     return {"job_id": job_id, "series": series}
 
+
 # =========================
 # Delete job (DB function)
 # =========================
 
-@router.delete("/jobs/{job_id}", summary="Delete a job and all associated logs (uses DB function)")
-def delete_job(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+
+@router.delete(
+    "/jobs/{job_id}", summary="Delete a job and all associated logs (uses DB function)"
+)
+def delete_job(
+    job_id: str, credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None
+):
     if not job_id:
         raise HTTPException(400, "job_id is required")
 
@@ -598,7 +736,12 @@ def delete_job(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_aut
 
     # Check the user role and whether the job exists
     if admin:
-        found = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+        found = fetch_json_rows(
+            "vw_job_overview",
+            where_sql="job_id = %s",
+            params=[job_id],
+            order_sql="LIMIT 1",
+        )
         if not found:
             raise HTTPException(404, f"Job {job_id} not found")
     else:
