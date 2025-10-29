@@ -544,23 +544,37 @@ ORDER BY pl.t;
 -- View - User Summary (short)
 -------------------------------------------
 CREATE OR REPLACE VIEW vw_user_summary AS
-WITH log_agg AS (
+WITH scoped_jobs AS (
+    SELECT u.user_id, j.jid, j.job_id, j.status
+    FROM hpc_job j
+    JOIN hpc_user u ON u.uid = j.uid
+),
+per_job_metrics AS (
     SELECT
-        jid,
-        AVG(system_cpu_efficiency_display) AS avg_cpu_efficiency
-    FROM hpc_psutil_log
-    GROUP BY jid
+        jd.job_id,
+        AVG(
+            CASE
+                WHEN cardinality(jd.allowed_cpus) > 0 THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+            END
+        ) AS avg_cpu_pct,
+        AVG(
+            CASE
+                WHEN jd.booked_mem_bytes > 0 THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
+            END
+        ) AS avg_mem_pct
+    FROM vw_job_detail jd
+    JOIN scoped_jobs sj ON sj.job_id = jd.job_id
+    GROUP BY jd.job_id
 )
 SELECT
-    u.user_id,
-    COUNT(DISTINCT j.jid) AS total_jobs,
-    COUNT(DISTINCT CASE WHEN j.status = 'active' THEN j.jid END) AS total_active_jobs,
-    AVG(la.avg_cpu_efficiency) AS avg_cpu_efficiency,
-    AVG(j.booked_mem_gbyte_display) AS avg_mem_gbyte
-FROM hpc_user u
-LEFT JOIN hpc_job j ON j.uid = u.uid
-LEFT JOIN log_agg la ON la.jid = j.jid
-GROUP BY u.user_id;
+    sj.user_id,
+    COUNT(*)::BIGINT AS total_jobs,
+    COUNT(*) FILTER (WHERE sj.status = 'active')::BIGINT AS active_jobs,
+    AVG(pjm.avg_cpu_pct) AS avg_cpu_efficiency,
+    AVG(pjm.avg_mem_pct) AS avg_mem_utilized
+FROM scoped_jobs sj
+LEFT JOIN per_job_metrics pjm ON pjm.job_id = sj.job_id
+GROUP BY sj.user_id;
 
 -------------------------------------------
 -- View - CPU Efficiency for the last 7 days
@@ -569,53 +583,53 @@ GROUP BY u.user_id;
 CREATE EXTENSION IF NOT EXISTS tablefunc;
 
 CREATE OR REPLACE VIEW vw_cpu_efficiency_last7d AS
-SELECT *
-FROM crosstab(
-    $$
+WITH scoped_jobs AS (
+    SELECT u.user_id, j.job_id
+    FROM hpc_job j
+    JOIN hpc_user u ON u.uid = j.uid
+),
+samples AS (
     SELECT
-        u.user_id AS row_id,
-        pl.t::date AS day_date,
-        AVG(pl.system_cpu_efficiency_display) AS avg_cpu
-    FROM hpc_user u
-    JOIN hpc_job j ON j.uid = u.uid
-    JOIN hpc_psutil_log pl ON pl.jid = j.jid
-    WHERE pl.t >= CURRENT_DATE - INTERVAL '6 days'
-    GROUP BY u.user_id, pl.t::date
-    ORDER BY u.user_id, pl.t::date
-    $$,
-    $$
-    SELECT CURRENT_DATE - offs AS day_date
-    FROM generate_series(6,0,-1) AS offs
-    $$
-) AS ct(
-    row_id text,
-    d1 double precision,
-    d2 double precision,
-    d3 double precision,
-    d4 double precision,
-    d5 double precision,
-    d6 double precision,
-    d7 double precision
-);
+        sj.user_id,
+        date_trunc('day', jd.t) AS day_bucket,
+        CASE
+            WHEN cardinality(jd.allowed_cpus) > 0
+            THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+        END AS cpu_pct
+    FROM vw_job_detail jd
+    JOIN scoped_jobs sj ON sj.job_id = jd.job_id
+    WHERE jd.t >= (CURRENT_DATE - INTERVAL '6 days')
+)
+SELECT user_id, day_bucket::date AS day, AVG(cpu_pct) AS avg_cpu_pct
+FROM samples
+GROUP BY user_id, day_bucket
+ORDER BY user_id, day_bucket;
 
 -------------------------------------------
 -- View - Memory Ultization for the last 7 days
 -------------------------------------------
 CREATE OR REPLACE VIEW vw_mem_ratio_last7d AS
-SELECT
-    u.user_id,
-    date_trunc('hour', pl.t) + (INTERVAL '1 hour' * ((EXTRACT(hour FROM pl.t)::int % 2))) AS time_bin_2h,
-    CASE
-    WHEN SUM(j.booked_mem_gbyte_display) > 0
-    THEN SUM(pl.rss_bytes_sum_gbyte_display) / SUM(j.booked_mem_gbyte_display)
-    ELSE NULL
-    END AS mem_ratio
-FROM hpc_user u
-JOIN hpc_job j ON j.uid = u.uid
-JOIN hpc_psutil_log pl ON pl.jid = j.jid
-WHERE pl.t >= NOW() - INTERVAL '7 days'
-GROUP BY u.user_id, time_bin_2h
-ORDER BY u.user_id, time_bin_2h;
+WITH scoped_jobs AS (
+    SELECT u.user_id, j.job_id
+    FROM hpc_job j
+    JOIN hpc_user u ON u.uid = j.uid
+),
+samples AS (
+    SELECT
+        sj.user_id,
+        date_trunc('day', jd.t) AS day_bucket,
+        CASE
+            WHEN jd.booked_mem_bytes > 0
+            THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100) , 100)
+        END AS mem_pct
+    FROM vw_job_detail jd
+    JOIN scoped_jobs sj ON sj.job_id = jd.job_id
+    WHERE jd.t >= (CURRENT_DATE - INTERVAL '6 days')
+)
+SELECT user_id, day_bucket::date AS day, AVG(mem_pct) AS avg_mem_pct
+FROM samples
+GROUP BY user_id, day_bucket
+ORDER BY user_id, day_bucket;
 
 -------------------------------------------
 -- View - Job Table (filterable)
