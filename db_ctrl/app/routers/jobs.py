@@ -395,6 +395,14 @@ def _to_epoch_seconds(val) -> Optional[float]:
     return None
 
 
+def _to_iso8601(val) -> Optional[str]:
+    """Return ISO8601 string with UTC default for naive timestamps."""
+    if isinstance(val, datetime):
+        dt = val if val.tzinfo else val.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
+    return None
+
+
 # -------------------------------------------------------------------------- #
 
 # =========================
@@ -629,6 +637,61 @@ def jobs_kpis(credentials=Depends(clerk_auth_guard) if clerk_auth_guard else Non
         "avg_cpu_efficiency": _round_pct(row.get("avg_cpu_efficiency")),
         "avg_memory_utilized": _round_pct(row.get("avg_mem_utilized")),
     }
+
+
+@router.get(
+    "/jobs/notifications",
+    summary="Recent notifications for the signed-in user",
+)
+def jobs_notifications(
+    limit: int = Query(10, ge=1, le=50),
+    credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None,
+):
+    if not credentials:
+        raise HTTPException(401, "Auth required")
+
+    decoded = credentials.decoded
+    user_id = _identity(decoded)
+    if not user_id:
+        raise HTTPException(403, "Missing username in token")
+
+    query = """
+        SELECT
+            n.notification_id,
+            n.message,
+            n.related_id,
+            n.created_at,
+            n.read,
+            j.job_id,
+            j.queue,
+            j.project,
+            j.status AS job_status
+        FROM hpc_user_notification n
+        JOIN hpc_user u ON u.uid = n.uid
+        LEFT JOIN hpc_job j ON j.jid = n.related_id
+        WHERE u.user_id = %s
+        ORDER BY n.created_at DESC
+        LIMIT %s
+    """
+
+    rows = fetch_sql(query, (user_id, limit))
+    items: List[Dict[str, Any]] = []
+    for row in rows:
+        items.append(
+            {
+                "id": row.get("notification_id"),
+                "message": row.get("message"),
+                "related_id": row.get("related_id"),
+                "job_id": row.get("job_id"),
+                "queue": row.get("queue"),
+                "project": row.get("project"),
+                "job_status": row.get("job_status"),
+                "created_at": _to_iso8601(row.get("created_at")),
+                "read": bool(row.get("read")),
+            }
+        )
+
+    return {"items": items}
 
 
 @router.get(
