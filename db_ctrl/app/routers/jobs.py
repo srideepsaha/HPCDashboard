@@ -450,37 +450,112 @@ def jobs_overview(
     conds: List[str] = []
     params: List[Any] = []
     _add_user_scope(conds, params, credentials.decoded)  # row-level access
+    conds = [c.replace("user_id", "u.user_id") for c in conds]
 
     if project:
-        conds.append("project = %s")
+        conds.append("j.project = %s")
         params.append(project)
     if queue:
-        conds.append("queue = %s")
+        conds.append("j.queue = %s")
         params.append(queue)
     if status:
-        conds.append("job_status = %s")
+        conds.append("j.status = %s")
         params.append(status)
 
-    where_sql = (" WHERE " + " AND ".join(conds)) if conds else ""
+    where_clause = f"WHERE {' AND '.join(conds)}" if conds else ""
+
     sort_map = {
-        "job_id": "job_id",
-        "project": "project",
-        "avg_cpu": "avg_cpu_efficiency",
-        "booked_mem_gb": "booked_mem_gbyte",
-        "booked_walltime": "booked_walltime_display",
-        "job_status": "job_status",
+        "job_id": "s.job_id",
+        "project": "s.project",
+        "avg_cpu": "m.avg_cpu_pct",
+        "booked_mem_gb": "COALESCE(s.booked_mem_gbyte_display, NULLIF(s.booked_mem_byte, 0)::double precision / 1024.0 / 1024.0 / 1024.0)",
+        "booked_walltime": "s.booked_walltime_display",
+        "job_status": "s.job_status",
     }
-    order_sql = _sort_clause(sort_by, sort_dir, sort_map)
+    order_expr = sort_map.get(sort_by, "s.job_id")
+    direction = "DESC" if str(sort_dir).lower() == "desc" else "ASC"
+    order_clause = f"ORDER BY {order_expr} {direction} NULLS LAST"
 
     off, lim = _paginate(page, page_size)
-    order_sql += " LIMIT %s OFFSET %s"
-    params_ext = params + [lim, off]
 
-    rows = fetch_json_rows(
-        "vw_job_overview" + where_sql, params=params_ext, order_sql=f" {order_sql}"
-    )
+    query = f"""
+        WITH scoped AS (
+            SELECT
+                j.job_id,
+                u.user_id,
+                j.project,
+                j.queue,
+                j.job_name,
+                j.status AS job_status,
+                j.booked_walltime_display,
+                j.booked_walltime_sec,
+                j.booked_mem_gbyte_display,
+                j.booked_mem_byte,
+                COALESCE(j.booked_mem_gbyte_display, NULLIF(j.booked_mem_byte, 0)::double precision / 1024.0 / 1024.0 / 1024.0) AS booked_mem_gbyte,
+                j.start_t,
+                j.end_t
+            FROM hpc_job j
+            JOIN hpc_user u ON u.uid = j.uid
+            {where_clause}
+        ),
+        metrics AS (
+            SELECT
+                jd.job_id,
+                AVG(
+                    CASE
+                        WHEN cardinality(jd.allowed_cpus) > 0
+                        THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+                    END
+                ) AS avg_cpu_pct,
+                AVG(
+                    CASE
+                        WHEN jd.booked_mem_bytes > 0
+                        THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
+                    END
+                ) AS avg_mem_pct
+            FROM vw_job_detail jd
+            JOIN scoped s ON s.job_id = jd.job_id
+            GROUP BY jd.job_id
+        )
+        SELECT
+            s.user_id,
+            s.job_id,
+            s.queue,
+            s.project,
+            s.job_name,
+            s.job_status,
+            s.booked_walltime_display,
+            s.booked_walltime_sec,
+            s.booked_mem_gbyte,
+            s.booked_mem_byte,
+            ROUND(m.avg_cpu_pct::numeric, 1) AS avg_cpu_efficiency,
+            ROUND(m.avg_mem_pct::numeric, 1) AS avg_mem_utilized,
+            COUNT(*) OVER () AS total_count
+        FROM scoped s
+        LEFT JOIN metrics m ON m.job_id = s.job_id
+        {order_clause}
+        LIMIT %s OFFSET %s
+    """
 
-    return {"page": page, "page_size": page_size, "items": rows, "count": len(rows)}
+    params_ext = tuple(params + [lim, off])
+    rows = fetch_sql(query, params_ext)
+
+    total_count = int(rows[0]["total_count"]) if rows else 0
+
+    items: List[Dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        item.pop("total_count", None)
+
+        # Normalise Decimal -> float where needed
+        for key in ["booked_mem_gbyte", "avg_cpu_efficiency", "avg_mem_utilized"]:
+            val = item.get(key)
+            if isinstance(val, Decimal):
+                item[key] = float(val)
+
+        items.append(item)
+
+    return {"page": page, "page_size": page_size, "items": items, "count": total_count}
 
 
 @router.get("/jobs/kpis", summary="Aggregated dashboard KPIs for the current user")
