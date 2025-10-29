@@ -58,10 +58,14 @@ export async function postJobsBulkFile(file) {
 }
 
 /** Send an array of objects (JSON array) to the buffer (convenience for samples). */
-export async function postJobsBulkArray(rows) {
+export async function postJobsBulkArray(rows, ingestToken) {
+  const headers = { "Content-Type": "application/json" };
+  if (ingestToken) {
+    headers["X-Ingest-Token"] = ingestToken;
+  }
   const res = await fetchWithAuth(`${API_BASE}/ingest/buffer/bulk`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(rows),
   });
   if (!res.ok) {
@@ -145,5 +149,11 @@ export async function fetchJobsOverview({
 export async function fetchDashboardKpis() {
   const res = await fetchWithAuth(`${API_BASE}/jobs/kpis`);
   if (!res.ok) throw new Error(`/jobs/kpis failed: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchCpuEfficiencySeries() {
+  const res = await fetchWithAuth(`${API_BASE}/jobs/metrics/cpu-efficiency`);
+  if (!res.ok) throw new Error(`/jobs/metrics/cpu-efficiency failed: ${res.status}`);
   return res.json();
 }
