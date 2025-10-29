@@ -632,6 +632,85 @@ def jobs_cpu_efficiency(
     }
 
 
+@router.get(
+    "/jobs/metrics/memory-utilization",
+    summary="Daily average memory utilization for the past seven days",
+)
+def jobs_memory_utilization(
+    credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None,
+):
+    if not credentials:
+        raise HTTPException(401, "Auth required")
+
+    decoded = credentials.decoded
+    user_id = _identity(decoded)
+    is_admin = _is_admin(decoded)
+
+    where_clause = ""
+    params: List[Any] = []
+
+    if not is_admin:
+        if not user_id:
+            raise HTTPException(403, "Missing username in token")
+        where_clause = "WHERE u.user_id = %s"
+        params.append(user_id)
+
+    query = f"""
+        WITH scoped_jobs AS (
+            SELECT j.job_id
+            FROM hpc_job j
+            JOIN hpc_user u ON u.uid = j.uid
+            {where_clause}
+        ),
+        samples AS (
+            SELECT
+                date_trunc('day', jd.t) AS day_bucket,
+                CASE
+                    WHEN jd.booked_mem_bytes > 0
+                    THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
+                END AS mem_pct
+            FROM vw_job_detail jd
+            JOIN scoped_jobs sj ON sj.job_id = jd.job_id
+            WHERE jd.t >= (CURRENT_DATE - INTERVAL '6 days')
+        )
+        SELECT day_bucket::date AS day, AVG(mem_pct) AS avg_mem_pct
+        FROM samples
+        GROUP BY day_bucket
+        ORDER BY day_bucket;
+    """
+
+    rows = fetch_sql(query, tuple(params))
+    day_map: Dict[date, Optional[float]] = {}
+    for row in rows:
+        day_val = row.get("day")
+        avg = row.get("avg_mem_pct")
+        if day_val is None:
+            continue
+        try:
+            day_map[day_val] = None if avg is None else round(float(avg), 1)
+        except (TypeError, ValueError):
+            day_map[day_val] = None
+
+    today = date.today()
+    start = today - timedelta(days=6)
+    points: List[Dict[str, Any]] = []
+    for idx in range(7):
+        current_day = start + timedelta(days=idx)
+        value = day_map.get(current_day)
+        points.append(
+            {
+                "date": current_day.isoformat(),
+                "avg_memory_utilized": value,
+            }
+        )
+
+    return {
+        "start": start.isoformat(),
+        "end": today.isoformat(),
+        "points": points,
+    }
+
+
 # =========================
 # Job details & timeseries
 # =========================
