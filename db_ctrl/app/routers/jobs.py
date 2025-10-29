@@ -1,13 +1,14 @@
 from __future__ import annotations
 from typing import Optional, List, Any, Dict, Tuple
 
-from fastapi import APIRouter, HTTPException, Query, UploadFile, File, Body
+from fastapi import APIRouter, HTTPException, Query, UploadFile, File, Body, Depends
 from fastapi.responses import StreamingResponse
 from ..storage import insert_json_rows, fetch_json_rows, execute_sql
 import json, asyncio, re
 from collections import defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal  # added for timestamp fix
+from app.auth import clerk_auth_guard, _is_admin, _identity, ingest_or_clerk_guard
 
 router = APIRouter(tags=["jobs"])
 
@@ -16,7 +17,7 @@ router = APIRouter(tags=["jobs"])
 # =========================
 
 _job_subs: dict[str, set[asyncio.Queue]] = defaultdict(set)
-_overview_subs: set[asyncio.Queue] = set()
+_overview_subs: list[dict] = []  # [{"q": queue, "user": str|None, "is_admin": bool}]
 
 async def _broadcast_rows(rows: list[dict]):
     """Fan out raw rows to per-job subscribers + ping overview."""
@@ -42,11 +43,14 @@ async def _broadcast_overview_card(job_id: str):
     if not rows:
         return
     card = rows[0]
-    for q in list(_overview_subs):
-        try:
-            q.put_nowait(card)
-        except asyncio.QueueFull:
-            pass
+    for sub in list(_overview_subs):
+        q, user, is_admin = sub["q"], sub["user"], sub["is_admin"]
+        if is_admin or card.get("user_id") == user:
+            try:
+                q.put_nowait(card)
+            except asyncio.QueueFull:
+                pass
+
 
 def _sse_response(gen):
     """Common SSE response with anti-buffering headers for proxies/CDNs."""
@@ -61,7 +65,24 @@ def _sse_response(gen):
     )
 
 @router.get("/jobs/{job_id}/stream", summary="SSE: per-job live rows")
-async def job_stream(job_id: str):
+async def job_stream(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+    if not credentials:
+        raise HTTPException(401, "Auth required")
+
+    # User check: non-admin must own the job
+    decoded = credentials.decoded
+    user_id = _identity(decoded)
+    is_admin = _is_admin(decoded)
+    if not is_admin:
+        allowed = fetch_json_rows(
+            "vw_job_overview",
+            where_sql="job_id = %s AND user_id = %s",
+            params=[job_id, user_id],
+            order_sql="LIMIT 1",
+        )
+        if not allowed:
+            raise HTTPException(403, "Not authorised")
+
     q: asyncio.Queue = asyncio.Queue(maxsize=1000)
     _job_subs[job_id].add(q)
 
@@ -79,9 +100,17 @@ async def job_stream(job_id: str):
     return _sse_response(gen())
 
 @router.get("/jobs/stream", summary="SSE: overview (cards) for new/updated jobs")
-async def jobs_overview_stream():
+async def jobs_overview_stream(credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+    # User check
+    if not credentials:
+        raise HTTPException(401, "Auth required")
+
+    decoded = credentials.decoded
+    user_id = _identity(decoded)
+    is_admin = _is_admin(decoded)
+
     q: asyncio.Queue = asyncio.Queue(maxsize=1000)
-    _overview_subs.add(q)
+    _overview_subs.append({"q": q, "user": user_id, "is_admin": is_admin})
 
     async def gen():
         try:
@@ -92,13 +121,120 @@ async def jobs_overview_stream():
         except asyncio.CancelledError:
             pass
         finally:
-            _overview_subs.discard(q)
+            try:
+                _overview_subs.remove({"q": q, "user": user_id, "is_admin": is_admin})
+            except ValueError:
+                _overview_subs[:] = [s for s in _overview_subs if s.get("q") is not q]
 
     return _sse_response(gen())
 
 # =========================
 # Helpers
 # =========================
+
+def _job_exists(job_id: str) -> bool:
+    rows = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+    return bool(rows)
+
+def _parse_bulk_raw(raw: str) -> list[dict]:
+    # Try strict JSON first (object or array). Otherwise NDJSON.
+    try:
+        obj = json.loads(raw)
+        rows = obj if isinstance(obj, list) else [obj]
+    except Exception:
+        try:
+            rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
+        except Exception:
+            raise HTTPException(400, "No valid JSON objects found")
+    if not rows:
+        raise HTTPException(400, "No valid JSON objects found")
+
+    # Validate each row is dict and has job_id
+    # Can comment out this block of code if there are performance issues
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict):
+            raise HTTPException(400, f"Record at index {i} is not a JSON object")
+        if not isinstance(r.get("job_id"), str) or not r["job_id"].strip():
+            raise HTTPException(400, f"Record at index {i} missing valid 'job_id'")
+    return rows
+
+def _job_started(rows: list[dict]):
+    # For each job_id, ensure either the job already exists, or the first record for that job within this payload is a job_start.
+    first_seen: dict[str, dict] = {}   # first record for the job_id from this batch
+    jobs_not_started: list[str] = []   # job_ids that do not already exist or missing the job_start record
+
+    for r in rows:
+        jid = r["job_id"]
+        if jid not in first_seen:
+            first_seen[jid] = r
+
+    for jid, first in first_seen.items():
+        if _job_exists(jid):
+            continue
+        if first.get("event") != "job_start":
+            jobs_not_started.append(jid)
+
+    if jobs_not_started:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": f"Job {', '.join(jobs_not_started)} has no prior job_start; insert a job_start record first."},
+        )
+
+def _ingest_common(raw: str, credentials):
+    # check format
+    rows = _parse_bulk_raw(raw)
+    # non-admin users may only upload their job records
+    if credentials:
+        _enforce_user_upload_scope(rows, credentials.decoded)
+    # enforce first-record rule per job_id
+    _job_started(rows)
+
+    # if all ok, ingest the record
+    count = insert_json_rows("job_insert_buffer", rows)
+
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_broadcast_rows(rows))
+    except RuntimeError:
+        pass
+
+    return {"inserted": count}
+
+def _add_user_scope(conds: List[str], params: List[Any], decoded: dict):
+    # Apply row-level access control based on JWT (user sees only their rows unless admin).
+    if not _is_admin(decoded):
+        user_id = _identity(decoded)
+        if not user_id:
+            raise HTTPException(403, "Missing username in token")
+        conds.append("user_id = %s")
+        params.append(user_id)
+
+def _enforce_user_upload_scope(rows: List[dict], decoded: dict):
+    # Non-admin users may only ingest records that belong to their own user_id.
+    if _is_admin(decoded):
+        return  # admins can ingest anything
+
+    user = _identity(decoded)
+    if not user:
+        raise HTTPException(403, "Missing username in token")
+
+    unauthorised: List[dict] = []
+
+    for idx, r in enumerate(rows):
+        jid = r.get("job_id")
+        row_user = (r.get("user_id") or "").strip()
+
+        if row_user != user:
+            unauthorised.append({"index": idx, "job_id": jid, "row_user_id": row_user, "logged_in_user_id": user})
+
+    if unauthorised:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "Non-admin users may only ingest their own job records.",
+                "violations": unauthorised
+            },
+        )
 
 def _paginate(page: int, page_size: int) -> Tuple[int, int]:
     p = 1 if page < 1 else page
@@ -230,52 +366,21 @@ def _to_epoch_seconds(val) -> Optional[float]:
 # =========================
 
 @router.post("/ingest/buffer/upload", summary="Upload NDJSON/JSON to job_insert_buffer")
-async def ingest_buffer_upload(file: UploadFile = File(...)):
+async def ingest_buffer_upload(
+    file: UploadFile = File(...),
+    credentials = Depends(ingest_or_clerk_guard) if ingest_or_clerk_guard else None,
+):
     raw = (await file.read()).decode("utf-8", errors="ignore")
-    return _ingest_common(raw)
+    return _ingest_common(raw, credentials)
 
-@router.post("/ingest/buffer/bulk", summary="POST NDJSON or JSON array body into job_insert_buffer")
-async def ingest_buffer_bulk(body: bytes = Body(...)):
-    raw = body.decode("utf-8", errors="ignore")
-    return _ingest_common(raw)
+@router.post("/ingest/buffer/bulk", summary="POST NDJSON or JSON array text; enforces job_start and per-user upload scope")
+async def ingest_buffer_bulk(
+    raw: str = Body(..., media_type="text/plain", description="Paste NDJSON or a JSON array"),
+    credentials = Depends(ingest_or_clerk_guard) if ingest_or_clerk_guard else None,
+):
+    return _ingest_common(raw, credentials)
 
-@router.post("/ingest/buffer/record", summary="POST a single JSON object")
-async def ingest_buffer_record(payload: dict | List[dict] = Body(..., media_type="application/json")):
-    if isinstance(payload, list):
-        if len(payload) != 1:
-            raise HTTPException(400, "Send exactly one object or use /bulk for arrays")
-        payload = payload[0]
-    if not isinstance(payload, dict):
-        raise HTTPException(400, "Body must be a JSON object")
-
-    inserted = insert_json_rows("job_insert_buffer", [payload])
-
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_broadcast_rows([payload]))
-    except RuntimeError:
-        pass
-
-    return {"inserted": inserted, "mode": "single"}
-
-def _ingest_common(raw: str):
-    try:
-        obj = json.loads(raw)
-        rows = obj if isinstance(obj, list) else [obj]
-    except Exception:
-        rows = [json.loads(ln) for ln in raw.splitlines() if ln.strip()]
-    if not rows:
-        raise HTTPException(400, "No valid JSON objects found")
-
-    count = insert_json_rows("job_insert_buffer", rows)
-
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_broadcast_rows(rows))
-    except RuntimeError:
-        pass
-
-    return {"inserted": count, "to": "job_insert_buffer"}
+''' Use the /bulk endpoint to ingest a single record '''
 
 # =========================
 # Jobs overview (via view)
@@ -290,15 +395,21 @@ def jobs_overview(
     sort_dir: str = Query("desc", regex="^(asc|desc)$"),
     page: int = 1,
     page_size: int = 20,
+    credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None,
 ):
     conds: List[str] = []
     params: List[Any] = []
+    _add_user_scope(conds, params, credentials.decoded)  # row-level access
+
     if project:
-        conds.append("project = %s"); params.append(project)
+        conds.append("project = %s")
+        params.append(project)
     if queue:
-        conds.append("queue = %s"); params.append(queue)
+        conds.append("queue = %s")
+        params.append(queue)
     if status:
-        conds.append("job_status = %s"); params.append(status)
+        conds.append("job_status = %s")
+        params.append(status)
 
     where_sql = (" WHERE " + " AND ".join(conds)) if conds else ""
     sort_map = {
@@ -329,23 +440,31 @@ def jobs_overview(
 # =========================
 
 @router.get("/jobs/{job_id}", summary="Job details with basic aggregates")
-def job_details(job_id: str):
+def job_details(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+    conds = ["job_id = %s"]
+    params: List[Any] = [job_id]
+
+    # Restrict by user unless admin
+    _add_user_scope(conds, params, credentials.decoded)
+
+    where = " AND ".join(conds)
     rows = fetch_json_rows(
         "vw_job_detail",
-        where_sql="job_id = %s",
-        params=[job_id],
+        where_sql=where,
+        params=params,
         order_sql="ORDER BY t ASC",
     )
 
     if not rows:
+        # Attempt overview fallback with same access scope
         ov = fetch_json_rows(
             "vw_job_overview",
-            where_sql="job_id = %s",
-            params=[job_id],
+            where_sql=where,
+            params=params,
             order_sql="LIMIT 1",
         )
         if not ov:
-            raise HTTPException(404, "Job not found")
+            raise HTTPException(404, "Job not found or not authorised")
 
         o = ov[0]
         booked_mem_bytes = o.get("booked_mem_byte") or o.get("booked_mem_bytes")
@@ -418,26 +537,23 @@ def job_details(job_id: str):
     return {"summary": summary}
 
 @router.get("/jobs/{job_id}/timeseries", summary="CPU/Mem timeseries (for charts)")
-def job_timeseries(job_id: str):
+def job_timeseries(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+    conds = ["job_id = %s"]
+    params: List[Any] = [job_id]
+
+    # Restrict by user unless admin
+    _add_user_scope(conds, params, credentials.decoded)
+
+    where = " AND ".join(conds)
     rows = fetch_json_rows(
         "vw_job_detail",
-        where_sql="job_id = %s",
-        params=[job_id],
+        where_sql=where,
+        params=params,
         order_sql="ORDER BY t ASC",
     )
 
     if not rows:
-        return {
-            "job_id": job_id,
-            "series": {
-                "t": [],
-                "rss_bytes_sum": [],
-                "n_procs": [],
-                "allowed_cpus": [],
-                "system_cpu_efficiency": [],
-                "system_percpu_pct": [],
-            },
-        }
+        raise HTTPException(404, "Job not found or not authorised")
 
     t_vals, rss_bytes_sum, n_procs = [], [], []
     sys_eff_list, sys_percpu_list = [], []
@@ -472,6 +588,31 @@ def job_timeseries(job_id: str):
 # =========================
 
 @router.delete("/jobs/{job_id}", summary="Delete a job and all associated logs (uses DB function)")
-def delete_job(job_id: str):
+def delete_job(job_id: str, credentials = Depends(clerk_auth_guard) if clerk_auth_guard else None):
+    if not job_id:
+        raise HTTPException(400, "job_id is required")
+
+    decoded = credentials.decoded if clerk_auth_guard else {}
+    user_id = _identity(decoded) if clerk_auth_guard else None
+    admin = _is_admin(decoded) if clerk_auth_guard else False
+
+    # Check the user role and whether the job exists
+    if admin:
+        found = fetch_json_rows("vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1")
+        if not found:
+            raise HTTPException(404, f"Job {job_id} not found")
+    else:
+        # Non-admin can delete only their own job
+        found = fetch_json_rows(
+            "vw_job_overview",
+            where_sql="job_id = %s AND user_id = %s",
+            params=[job_id, user_id],
+            order_sql="LIMIT 1",
+        )
+        if not found:
+            raise HTTPException(404, f"Job {job_id} not found (or not owned by you)")
+
+    # Perform delete via DB function
     execute_sql("SELECT delete_job_data(%s);", (job_id,))
+
     return {"status": "ok", "job_id": job_id}

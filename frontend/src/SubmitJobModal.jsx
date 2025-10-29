@@ -1,6 +1,6 @@
 // src/SubmitJobModal.jsx
 import React, { useState } from 'react';
-import { API_BASE, submitJobStart, postJobsBulkFile } from './api';
+import { submitJobStart, postJobsBulkFile, fetchJob } from './api';
 
 export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -98,8 +98,8 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
         return;
       }
 
-      // Try to confirm details are ready; if not, the job page will still use the session fallback
-      try { await fetch(`${API_BASE}/jobs/${encodeURIComponent(jobIdFromFile)}`); } catch {}
+      // Try to confirm details are ready (authed). If it 404s, the job page still uses session fallback.
+      try { await fetchJob(jobIdFromFile); } catch {}
       onSuccess?.({ job_id: jobIdFromFile });
       window.location.href = `/job/${encodeURIComponent(jobIdFromFile)}`;
     } catch (e) {

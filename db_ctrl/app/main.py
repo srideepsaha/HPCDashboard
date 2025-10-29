@@ -2,12 +2,13 @@
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi_clerk_auth import ClerkConfig, ClerkHTTPBearer, HTTPAuthorizationCredentials
+from fastapi_clerk_auth import HTTPAuthorizationCredentials
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from app.routers import jobs
+from app.auth import clerk_auth_guard
 
-app = FastAPI(title="HPC Sprint 1 Backend", version="0.3.0")
+app = FastAPI(title="HPC Sprint 2 Backend", version="0.3.0")
 
 # --- CORS ---
 app.add_middleware(
@@ -24,12 +25,6 @@ def health():
 
 # --- Routers ---
 app.include_router(jobs.router)
-
-# --- Clerk authentication setup ---
-clerk_config = ClerkConfig(
-    jwks_url="https://quiet-oarfish-12.clerk.accounts.dev/.well-known/jwks.json"
-)
-clerk_auth_guard = ClerkHTTPBearer(config=clerk_config)
 
 # --- Protected example endpoint ---
 @app.get("/whoami")

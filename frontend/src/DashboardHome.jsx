@@ -1,5 +1,5 @@
 import React from 'react';
-import { postJobsBulkArray } from './api';
+import { postJobsBulkArray, fetchJobsOverview } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 
@@ -201,8 +201,7 @@ export default function DashboardHome() {
   // quick view jobs
   const handleViewData = async () => {
     try {
-      const res = await fetch('/api/jobs?project=nf33');
-      const json = await res.json();
+      const json = await fetchJobsOverview({ project: 'nf33' });
       console.log('Jobs overview:', json);
       alert(`Fetched ${json?.count ?? 0} job(s) (see console)`);
     } catch (e) {

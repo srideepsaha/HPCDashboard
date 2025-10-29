@@ -1,3 +1,4 @@
+// src/index.js
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
@@ -17,7 +18,16 @@ if (!pk) {
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
-    <ClerkProvider publishableKey={pk}>
+    <ClerkProvider
+      publishableKey={pk}
+      // Use new redirect props (afterSignIn/afterSignUp are deprecated)
+      signInUrl="/signin"
+      signUpUrl="/signup"
+      // Always send users to dashboard after auth
+      forceRedirectUrl="/dashboard"
+      // If you prefer fallback (only when no redirect_url present), use:
+      // fallbackRedirectUrl="/dashboard"
+    >
       <App />
     </ClerkProvider>
   </React.StrictMode>

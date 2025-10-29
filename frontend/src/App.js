@@ -1,3 +1,4 @@
+// src/App.js
 import React from 'react';
 import SignUp from './SignUp';
 import SignIn from './SignIn';
@@ -6,8 +7,9 @@ import Profile from './Profile';
 import JobDetails from './JobDetails';
 import './App.css';
 
-import { useClerk, SignedIn } from '@clerk/clerk-react';
+import { useClerk, SignedIn, SignedOut, RedirectToSignIn } from '@clerk/clerk-react';
 import { useAuth, useUser } from '@clerk/clerk-react';
+import { API_BASE } from './api';
 
 import JobToasts from './components/JobToasts';
 import { useJobNotifications } from './hooks/useJobNotifications';
@@ -19,7 +21,7 @@ function TestAuthButton() {
   const testAuth = async () => {
     try {
       const token = await getToken({ template: 'Authentication' });
-      const res = await fetch('http://localhost:5001/whoami', {
+      const res = await fetch(`${API_BASE}/whoami`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
@@ -81,25 +83,43 @@ function App() {
 
   if (path === '/signup') return <SignUp />;
   if (path === '/signin') return <SignIn />;
+
   if (path === '/dashboard') return (
     <>
-      <DashboardHome />
-      {/* Toasts float above dashboard */}
-      <JobToasts items={events} onDismiss={dismiss} />
+      <SignedIn>
+        <DashboardHome />
+        {/* Toasts float above dashboard */}
+        <JobToasts items={events} onDismiss={dismiss} />
+      </SignedIn>
+      <SignedOut>
+        <RedirectToSignIn signInUrl="/signin" />
+      </SignedOut>
     </>
   );
+
   if (path === '/profile') return (
     <>
-      <Profile />
-      <JobToasts items={events} onDismiss={dismiss} />
+      <SignedIn>
+        <Profile />
+        <JobToasts items={events} onDismiss={dismiss} />
+      </SignedIn>
+      <SignedOut>
+        <RedirectToSignIn signInUrl="/signin" />
+      </SignedOut>
     </>
   );
+
   if (path.startsWith('/job/')) {
     return (
       <>
-        <JobDetails />
-        {/* Keep toasts visible on job page too */}
-        <JobToasts items={events} onDismiss={dismiss} />
+        <SignedIn>
+          <JobDetails />
+          {/* Keep toasts visible on job page too */}
+          <JobToasts items={events} onDismiss={dismiss} />
+        </SignedIn>
+        <SignedOut>
+          <RedirectToSignIn signInUrl="/signin" />
+        </SignedOut>
       </>
     );
   }
