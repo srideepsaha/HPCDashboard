@@ -157,3 +157,9 @@ export async function fetchCpuEfficiencySeries() {
   if (!res.ok) throw new Error(`/jobs/metrics/cpu-efficiency failed: ${res.status}`);
   return res.json();
 }
+
+export async function fetchMemoryUtilizationSeries() {
+  const res = await fetchWithAuth(`${API_BASE}/jobs/metrics/memory-utilization`);
+  if (!res.ok) throw new Error(`/jobs/metrics/memory-utilization failed: ${res.status}`);
+  return res.json();
+}
