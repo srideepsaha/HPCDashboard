@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export default function TimeSeriesChart({ data, metrics, height = 200, className = '', yDomain = null }) {
+  const [hoveredPoint, setHoveredPoint] = useState(null);
+
   if (!data || data.length === 0) return null;
 
   // Find min/max timestamps and values for scaling
@@ -68,7 +70,7 @@ export default function TimeSeriesChart({ data, metrics, height = 200, className
           y={y}
           textAnchor="end"
           dominantBaseline="middle"
-          className="fill-current text-xs opacity-70"
+          className="fill-current text-lg opacity-70"
         >
           {tick}%
         </text>
@@ -89,25 +91,41 @@ export default function TimeSeriesChart({ data, metrics, height = 200, className
           className="opacity-80"
         />
         {/* Data points with labels */}
-        {data.map((d, i) => (
-          <g key={i}>
-            <circle
-              cx={xScale(d.t)}
-              cy={yScales[metric.key](d[metric.key])}
-              r="3"
-              fill="currentColor"
-              className="opacity-80"
-            />
-            <text
-              x={xScale(d.t)}
-              y={yScales[metric.key](d[metric.key]) - 8}
-              textAnchor="middle"
-              className="fill-current text-xs opacity-80"
-            >
-              {formatValue(d[metric.key], metric)}
-            </text>
-          </g>
-        ))}
+        {data.map((d, i) => {
+          const isHovered = hoveredPoint === `${metric.key}-${i}`;
+          return (
+            <g key={i}>
+              {/* Invisible larger hover area */}
+              <circle
+                cx={xScale(d.t)}
+                cy={yScales[metric.key](d[metric.key])}
+                r="12"
+                fill="transparent"
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredPoint(`${metric.key}-${i}`)}
+                onMouseLeave={() => setHoveredPoint(null)}
+              />
+              {/* Visible data point */}
+              <circle
+                cx={xScale(d.t)}
+                cy={yScales[metric.key](d[metric.key])}
+                r={isHovered ? "8" : "5"}
+                fill="currentColor"
+                className={`opacity-80 cursor-pointer transition-all duration-200 ${isHovered ? 'opacity-100' : ''}`}
+                onMouseEnter={() => setHoveredPoint(`${metric.key}-${i}`)}
+                onMouseLeave={() => setHoveredPoint(null)}
+              />
+              <text
+                x={xScale(d.t)}
+                y={yScales[metric.key](d[metric.key]) - (isHovered ? 15 : 10)}
+                textAnchor="middle"
+                className={`fill-current transition-all duration-200 ${isHovered ? 'text-2xl font-bold' : 'text-xl'} opacity-80`}
+              >
+                {formatValue(d[metric.key], metric)}
+              </text>
+            </g>
+          );
+        })}
       </g>
     );
   });
@@ -121,7 +139,7 @@ export default function TimeSeriesChart({ data, metrics, height = 200, className
         x={xScale(d.t)}
         y={height - margin.bottom + 20}
         textAnchor="middle"
-        className="text-xs fill-current opacity-70"
+        className="text-lg fill-current opacity-70"
       >
         {new Date(d.t * 1000).toLocaleTimeString()}
       </text>
