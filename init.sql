@@ -273,7 +273,7 @@ BEGIN
         -- Ensure user exists
         SELECT hpu.uid INTO v_uid
         FROM hpc_user AS hpu
-        WHERE hpu.user_id = j->>'user_id';
+        WHERE hpu.user_id = LOWER(j->>'user_id');
 
         IF v_uid IS NULL THEN
             INSERT INTO hpc_user (user_id, created_on, last_modify_on)
