@@ -131,7 +131,7 @@ export default function TimeSeriesChart({ data, metrics, height = 200, className
           const cy = yScales[metric.key](value);
           const pointKey = `${metric.key}-${i}`;
           const isHovered = hoveredPoint === pointKey;
-          
+
           return (
             <g key={pointKey}>
               {/* Invisible larger circle for easier hovering */}
