@@ -6,10 +6,11 @@ import {
   fetchCpuEfficiencySeries,
   fetchMemoryUtilizationSeries,
   fetchUserNotifications,
+  API_BASE,
 } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
-import { useClerk } from '@clerk/clerk-react';
+import { useClerk, useAuth } from '@clerk/clerk-react';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
@@ -134,7 +135,31 @@ function ProgressBar({ value, color = 'bg-blue-600' }) {
 }
 
 export default function DashboardHome() {
+  const { getToken } = useAuth();
   const [showNotifications, setShowNotifications] = React.useState(false);
+  const [isAdmin, setIsAdmin] = React.useState(false);
+
+  // Ask backend if current user is admin (source of truth)
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getToken({ template: 'Authentication' });
+        const res = await fetch(`${API_BASE}/whoami`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error('whoami failed');
+        const data = await res.json();
+        if (!cancelled) setIsAdmin(Boolean(data?.is_admin));
+      } catch {
+        if (!cancelled) setIsAdmin(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [getToken]);
+
   const [isPosting, setIsPosting] = React.useState(false);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -179,6 +204,7 @@ export default function DashboardHome() {
     const queueProject = [item.queue, item.project].filter(Boolean).join(' / ') || '—';
     return {
       id: jobId,
+      user_id: item.user_id || '—',
       name: item.job_name || jobId || '—',
       queueProject,
       cpu: toPercent(item.avg_cpu_efficiency),
@@ -739,6 +765,7 @@ export default function DashboardHome() {
             <table className="min-w-full text-sm">
               <thead className="text-left text-gray-600 dark:text-gray-300">
                 <tr>
+                  {isAdmin && <th className="py-2 pr-4">User ID</th>}
                   <th className="py-2 pr-4">Job ID</th>
                   <th className="py-2 pr-4">Name</th>
                   <th className="py-2 pr-4">Queue/Project</th>
@@ -751,15 +778,15 @@ export default function DashboardHome() {
               <tbody>
                 {recentLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-6 text-center text-gray-500 dark:text-gray-400">Loading recent jobs…</td>
+                    <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center ...">Loading recent jobs…</td>
                   </tr>
                 ) : recentError ? (
                   <tr>
-                    <td colSpan={7} className="py-6 text-center text-red-600 dark:text-red-400">{recentError}</td>
+                    <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center ...">{recentError}</td>
                   </tr>
                 ) : recentJobs.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-6 text-center text-gray-500 dark:text-gray-400">No jobs have been ingested yet.</td>
+                    <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center ...">No jobs have been ingested yet.</td>
                   </tr>
                 ) : (
                   recentJobs.map((job, idx) => {
@@ -797,6 +824,7 @@ export default function DashboardHome() {
                           }
                         } : undefined}
                       >
+                        {isAdmin && <td className="py-2 pr-4 font-mono">{job.user_id || '—'}</td>}
                         <td className="py-2 pr-4 font-mono">{job.id || '—'}</td>
                         <td className="py-2 pr-4">{job.name}</td>
                         <td className="py-2 pr-4">{job.queueProject}</td>

@@ -6,7 +6,7 @@ from fastapi_clerk_auth import HTTPAuthorizationCredentials
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from app.routers import jobs
-from app.auth import clerk_auth_guard
+from app.auth import clerk_auth_guard, _is_admin
 
 app = FastAPI(title="HPC Sprint 2 Backend", version="0.3.0")
 
@@ -33,11 +33,13 @@ async def whoami(credentials: HTTPAuthorizationCredentials = Depends(clerk_auth_
     decoded = credentials.decoded
     username = decoded.get("username")
     user_id = decoded.get("sub")
+    is_admin = _is_admin(decoded)
 
     return JSONResponse(
         content=jsonable_encoder({
             "message": f"Hello, {username}!",
             "user_id": user_id,
-            "claims": decoded
+            "claims": decoded,
+            "is_admin": is_admin,
         })
     )
