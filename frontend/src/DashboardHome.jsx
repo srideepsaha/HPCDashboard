@@ -7,6 +7,7 @@ import {
   fetchMemoryUtilizationSeries,
   fetchUserNotifications,
   API_BASE,
+  openJobsOverviewStream,
 } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
@@ -185,66 +186,155 @@ export default function DashboardHome() {
   const [notificationsLoading, setNotificationsLoading] = React.useState(false);
   const [notificationsError, setNotificationsError] = React.useState(null);
 
+  // Live job store so SSE patches can merge into the same rows the table renders
+  const jobsByIdRef = React.useRef(new Map());
+
+  const overviewCloseRef = React.useRef(null);   // expose a safe closer
+  const isConnectedRef = React.useRef(false);    // truthy across BFCache
+
+  const prevRowsJsonRef = React.useRef('[]');
+
+  const deriveRowsFromMap = React.useCallback(() => {
+    // newest first by our synthetic _updated_at, then by job id desc
+    const arr = Array.from(jobsByIdRef.current.values());
+    arr.sort((a, b) => {
+      const ta = a._updated_at || 0;
+      const tb = b._updated_at || 0;
+      if (tb !== ta) return tb - ta;
+      return String(b.id || '').localeCompare(String(a.id || ''));
+    });
+    return arr.slice(0, 4); // show the last 4, like before
+  }, []);
+
+  function asPercent(val) {
+    if (val === null || val === undefined) return null;
+    const num = Number(val);
+    if (!Number.isFinite(num)) return null;
+    const pct = (num > 0 && num <= 1) ? num * 100 : num; // auto-detect ratio 0..1
+    const clamped = Math.max(0, Math.min(100, pct));
+    return Number(clamped.toFixed(1));
+  }
+
   const normalizeOverviewJob = React.useCallback((item) => {
-    if (!item || typeof item !== 'object') {
-      return null;
-    }
-    const toPercent = (val) => {
-      if (val === null || val === undefined) {
-        return null;
-      }
-      const num = Number(val);
-      if (!Number.isFinite(num)) {
-        return null;
-      }
-      const clamped = Math.max(0, Math.min(100, num));
-      return Number(clamped.toFixed(1));
-    };
+    if (!item || typeof item !== 'object') return null;
+
     const jobId = item.job_id || item.jobid || null;
     const queueProject = [item.queue, item.project].filter(Boolean).join(' / ') || '—';
+
+    // Only decide completed/failed when exit_status is actually present
+    let derivedStatus;
+    if (item.exit_status !== undefined && item.exit_status !== null && String(item.exit_status) !== '') {
+      const exit = Number(item.exit_status);
+      if (Number.isFinite(exit)) {
+        derivedStatus = (exit === 0) ? 'completed' : 'failed';
+      } else {
+        derivedStatus = 'failed';
+      }
+    }
+
+    // CPU %
+    let cpuRaw =
+      item.avg_cpu_efficiency ??
+      item.cpu_efficiency_pct ??
+      item.cpu_efficiency ??
+      item.avg_cpu_pct ??
+      item.cpu_pct ??
+      null;
+
+    if (cpuRaw == null) {
+      const cpuSum = Number(item.cpu_pct_sum);
+      const nAllowed = Array.isArray(item.allowed_cpus) ? item.allowed_cpus.length : null;
+      if (Number.isFinite(cpuSum) && nAllowed && nAllowed > 0) {
+        cpuRaw = cpuSum / nAllowed;
+      }
+    }
+
+    // Memory %
+    let memRaw =
+      item.avg_mem_utilized ??
+      item.mem_utilized_pct ??
+      item.mem_utilized ??
+      item.mem_pct ??
+      null;
+
+    if (memRaw == null) {
+      const bookedBytes =
+        Number(item.booked_mem_byte) ||
+        Number(item.booked_mem_bytes) ||
+        (Number(item.booked_mem_gbyte_display) * 1024 * 1024 * 1024) ||
+        (Number(item.booked_mem_gbyte) * 1024 * 1024 * 1024) ||
+        null;
+      const rssBytes = Number(item.rss_bytes_sum);
+      if (Number.isFinite(bookedBytes) && bookedBytes > 0 && Number.isFinite(rssBytes)) {
+        memRaw = rssBytes / bookedBytes; // ratio 0..1
+      }
+    }
+
+    const asPercent = (val) => {
+      if (val === null || val === undefined) return null;
+      const num = Number(val);
+      if (!Number.isFinite(num)) return null;
+      const pct = (num > 0 && num <= 1) ? num * 100 : num;
+      const clamped = Math.max(0, Math.min(100, pct));
+      return Number(clamped.toFixed(1));
+    };
+
     return {
       id: jobId,
       user_id: item.user_id || '—',
       name: item.job_name || jobId || '—',
       queueProject,
-      cpu: toPercent(item.avg_cpu_efficiency),
-      mem: toPercent(item.avg_mem_utilized),
+      cpu: asPercent(cpuRaw),
+      mem: asPercent(memRaw),
       wall: item.booked_walltime_display || item.booked_walltime || '—',
-      status: item.job_status ? String(item.job_status) : 'Unknown',
+      // if we didn't have exit_status yet, fall back to backend status (often "active"/"queued")
+      status: derivedStatus ?? (item.job_status ? String(item.job_status) : 'Unknown'),
     };
   }, []);
 
+
+  const applyOverviewCard = React.useCallback((card) => {
+    const normalized = normalizeOverviewJob(card);
+    if (!normalized || !normalized.id) return;
+
+    const prev = jobsByIdRef.current.get(normalized.id) || {};
+    // Only overwrite keys that are present (undefined fields don’t blow away existing data)
+    const merged = { ...prev, ...Object.fromEntries(
+      Object.entries(normalized).filter(([, v]) => v !== undefined)
+    ) };
+    merged._updated_at = Date.now(); // for sorting newest-first
+
+    jobsByIdRef.current.set(normalized.id, merged);
+  }, [normalizeOverviewJob]);
+
+
   const refreshRecentJobs = React.useCallback(
-    async ({ signal } = {}) => {
+    async ({ signal, suppressLoading = false } = {}) => {
       const isAborted = () => Boolean(signal?.aborted);
-      if (isAborted()) {
-        return 0;
-      }
-      setRecentLoading(true);
+      if (isAborted()) return 0;
+
+      if (!suppressLoading) setRecentLoading(true);
       setRecentError(null);
       try {
         const json = await fetchJobsOverview({ page_size: 4, sort_dir: 'desc' });
-        if (isAborted()) {
-          return 0;
-        }
+        if (isAborted()) return 0;
         const items = Array.isArray(json?.items) ? json.items : [];
-        const mapped = items.map(normalizeOverviewJob).filter(Boolean);
-        if (!isAborted()) {
-          setRecentJobs(mapped);
+
+        // Seed the map so the table renders immediately
+        for (const it of items) {
+          applyOverviewCard(it);
         }
-        return mapped.length;
+        const rows = deriveRowsFromMap();
+        if (!isAborted()) setRecentJobs(rows);
+        return rows.length;
       } catch (err) {
-        if (!isAborted()) {
-          setRecentError(err?.message || 'Failed to load recent jobs');
-        }
+        if (!isAborted() && !suppressLoading) setRecentError(err?.message || 'Failed to load recent jobs');
         throw err;
       } finally {
-        if (!isAborted()) {
-          setRecentLoading(false);
-        }
+        if (!isAborted() && !suppressLoading) setRecentLoading(false);
       }
     },
-    [normalizeOverviewJob],
+    [applyOverviewCard, deriveRowsFromMap],
   );
 
   const refreshNotifications = React.useCallback(async () => {
@@ -357,6 +447,102 @@ export default function DashboardHome() {
     refreshRecentJobs({ signal: controller.signal }).catch(() => { });
     return () => controller.abort();
   }, [refreshRecentJobs]);
+
+  // Live updates for "Recent jobs" via /jobs/stream
+  React.useEffect(() => {
+    let closed = false;
+    let reconnectTimer = null;
+    let handle = null;
+
+    const setRowsIfChanged = () => {
+      const rows = deriveRowsFromMap();
+      const nextJson = JSON.stringify(rows);
+      if (nextJson !== prevRowsJsonRef.current) {
+        prevRowsJsonRef.current = nextJson;
+        setRecentJobs(rows);
+      }
+    };
+
+    const cleanupHandle = () => {
+      try { handle?.close?.(); } catch {}
+      handle = null;
+      isConnectedRef.current = false;
+    };
+
+    const scheduleReconnect = (delay = 800) => {
+      if (closed) return;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => {
+        if (!closed) connect();
+      }, delay);
+    };
+
+    const connect = () => {
+      cleanupHandle();
+      handle = openJobsOverviewStream({
+        onOpen: () => {
+          isConnectedRef.current = true;
+          // seed to catch up anything while away
+          refreshRecentJobs({ suppressLoading: true }).catch(() => {});
+        },
+        onMessage: (msg) => {
+          const card = (msg && msg.data) ? msg.data : msg;
+          applyOverviewCard(card);
+          if (!closed) setRowsIfChanged();
+        },
+        onError: (err) => {
+          console.warn('overview SSE error:', err?.message || err);
+          isConnectedRef.current = false;
+          scheduleReconnect(1200);
+        },
+      });
+    };
+
+    // expose a safe closer used before navigation
+    overviewCloseRef.current = () => {
+      cleanupHandle();
+      // make absolutely sure the next time we see the page we reconnect
+      isConnectedRef.current = false;
+    };
+
+    // initial connect
+    connect();
+
+    // Reconnect when tab becomes active / page returns from BFCache
+    const onFocus = () => {
+      if (document.visibilityState === 'visible' && !isConnectedRef.current) connect();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && !isConnectedRef.current) connect();
+      // optionally pause when hidden
+      if (document.visibilityState === 'hidden') cleanupHandle();
+    };
+    const onPageShow = (e) => {
+      // BFCache restore fires pageshow with persisted=true
+      if (e.persisted && !isConnectedRef.current) connect();
+    };
+    const onPageHide = () => {
+      // going away (BFCache candidate) — close cleanly
+      cleanupHandle();
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('pagehide', onPageHide);
+
+    return () => {
+      closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('pagehide', onPageHide);
+      cleanupHandle();
+    };
+  }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs]);
+
+
 
   React.useEffect(() => {
     refreshNotifications().catch(() => { });
@@ -793,6 +979,7 @@ export default function DashboardHome() {
                     const hasId = Boolean(job.id);
                     const navigateToJob = () => {
                       if (!hasId) return;
+                      try { overviewCloseRef.current?.(); } catch {}
                       window.location.href = `/job/${encodeURIComponent(job.id)}`;
                     };
                     const cpuColors = efficiencyColors(job.cpu);

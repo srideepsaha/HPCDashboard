@@ -634,24 +634,64 @@ ORDER BY user_id, day_bucket;
 -------------------------------------------
 -- View - Job Table (filterable)
 -------------------------------------------
-CREATE OR REPLACE VIEW vw_job_overview AS
-SELECT
+CREATE VIEW vw_job_overview AS
+WITH per_job AS (
+  SELECT
     u.user_id,
     j.job_id,
     j.queue,
     j.job_name,
     j.project,
-    AVG(pl.system_cpu_efficiency_display) AS avg_cpu_efficiency,
     j.booked_mem_byte,
     j.booked_mem_gbyte_display AS booked_mem_gbyte,
     j.booked_walltime_sec,
     j.booked_walltime_display,
-    j.status AS job_status
-FROM hpc_job j
-JOIN hpc_user u ON j.uid = u.uid
-LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
-GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project, j.booked_mem_byte, j.booked_mem_gbyte_display, j.booked_walltime_sec, j.booked_walltime_display, j.status
-ORDER BY u.user_id, j.job_id;
+    j.status AS job_status,
+    j.su_actual,
+    j.exit_status,
+    j.exit_reason,
+    j.end_t,
+
+    -- CPU ratio per sample (0..1), averaged per job
+    AVG(pl.system_cpu_efficiency_display) AS avg_cpu_ratio,
+
+    -- Memory ratio per sample (0..1), averaged per job
+    AVG(
+      CASE
+        WHEN j.booked_mem_byte > 0
+        THEN LEAST(GREATEST(pl.rss_bytes_sum::double precision / j.booked_mem_byte, 0), 1)
+      END
+    ) AS avg_mem_ratio
+  FROM hpc_job j
+  JOIN hpc_user u ON u.uid = j.uid
+  LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
+  GROUP BY
+    u.user_id, j.job_id, j.queue, j.job_name, j.project,
+    j.booked_mem_byte, j.booked_mem_gbyte_display,
+    j.booked_walltime_sec, j.booked_walltime_display,
+    j.status, j.su_actual, j.exit_status, j.exit_reason, j.end_t
+)
+SELECT
+  user_id,
+  job_id,
+  queue,
+  job_name,
+  project,
+  -- cast to numeric to allow scale arg, then back to double precision (optional)
+  (ROUND((avg_cpu_ratio * 100.0)::numeric, 1))::double precision   AS avg_cpu_efficiency,
+  (ROUND((avg_mem_ratio * 100.0)::numeric, 1))::double precision   AS avg_mem_utilized,
+  booked_mem_byte,
+  booked_mem_gbyte,
+  booked_walltime_sec,
+  booked_walltime_display,
+  job_status,
+  job_status AS status,
+  su_actual,
+  exit_status,
+  exit_reason,
+  end_t
+FROM per_job
+ORDER BY user_id, job_id;
 
 -------------------------------------------
 -- Data Normalization (Developing)

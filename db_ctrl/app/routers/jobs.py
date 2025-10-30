@@ -3,6 +3,7 @@ from typing import Optional, List, Any, Dict, Tuple
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File, Body, Depends
 from fastapi.responses import StreamingResponse
+from fastapi.encoders import jsonable_encoder
 from ..storage import insert_json_rows, fetch_json_rows, execute_sql, fetch_sql
 import json, asyncio, re
 from collections import defaultdict
@@ -96,7 +97,8 @@ async def job_stream(
             yield ":ok\n\n"
             while True:
                 row = await q.get()
-                yield f"data: {json.dumps(row)}\n\n"
+                safe_row = jsonable_encoder(row)
+                yield f"data: {json.dumps(safe_row)}\n\n"
         except asyncio.CancelledError:
             pass
         finally:
@@ -125,7 +127,8 @@ async def jobs_overview_stream(
             yield ":ok\n\n"
             while True:
                 card = await q.get()
-                yield f"data: {json.dumps(card)}\n\n"
+                safe_card = jsonable_encoder(card)
+                yield f"data: {json.dumps(safe_card)}\n\n"
         except asyncio.CancelledError:
             pass
         finally:
@@ -141,6 +144,23 @@ async def jobs_overview_stream(
 # Helpers
 # =========================
 
+def _last_end_from_overview(job_id: str) -> Optional[dict]:
+    rows = fetch_json_rows(
+        "vw_job_overview",
+        where_sql="job_id = %s",
+        params=[job_id],
+        order_sql="LIMIT 1",
+    )
+    if not rows:
+        return None
+    o = rows[0]
+    # If the view doesn’t expose these yet, update the view to include them.
+    return {
+        "t": _to_epoch_seconds(o.get("end_t")),
+        "su_actual": o.get("su_actual"),
+        "exit_status": o.get("exit_status"),
+        "exit_reason": o.get("exit_reason"),
+    }
 
 def _job_exists(job_id: str) -> bool:
     rows = fetch_json_rows(
@@ -944,6 +964,7 @@ def job_details(
             "cpu_avg_pct_system": None,
             "cpu_peak_pct_system": None,
         }
+        summary["last_end"] = _last_end_from_overview(job_id)
         return {"summary": summary}
 
     try:
@@ -994,6 +1015,7 @@ def job_details(
     except Exception as e:
         raise HTTPException(500, f"Failed to summarise job: {e}")
 
+    summary["last_end"] = _last_end_from_overview(job_id)
     return {"summary": summary}
 
 

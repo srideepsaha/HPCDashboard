@@ -1,38 +1,9 @@
 // src/JobDetails.jsx
-import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import TimeSeriesChart from './components/TimeSeriesChart';
 import DataTable from './components/DataTable';
 import { useTheme } from './hooks/useTheme';
 import { fetchJob, fetchJobTimeseries, openJobStream } from './api';
-
-/**
- * Hook: observe an element's content box width and keep aspect ratio height.
- */
-function useAspectHeight(ratio = 3) {
-  const ref = useRef(null);
-  const [height, setHeight] = useState(200);
-
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    const el = ref.current;
-    const update = () => {
-      const w = el.clientWidth;
-      if (w > 0) setHeight(Math.round(w / ratio));
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    window.addEventListener('orientationchange', update);
-    window.addEventListener('resize', update);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('orientationchange', update);
-      window.removeEventListener('resize', update);
-    };
-  }, [ratio]);
-
-  return { ref, height };
-}
 
 // keep only keys that actually have values
 const pruneUndefined = (obj) =>
@@ -171,11 +142,9 @@ const normalizeRowForTable = (row, allowedCpus, bookedBytes, fallbackMeta = {}) 
   };
 };
 
-/** Single metric chart panel with summary statistics */
+/** Single metric chart panel with summary statistics (chart self-sizes) */
 function ChartPanel({ data, metrics, averageLabel }) {
-  const { ref, height } = useAspectHeight(3);
-
-  // Calculate min, max, and their timestamps for each metric
+  // Calculate min/max blocks unchanged (your previous stats are fine)
   const stats = metrics.map(metric => {
     const validPoints = data
       .map(d => ({ value: d[metric.key], t: d.t }))
@@ -187,57 +156,38 @@ function ChartPanel({ data, metrics, averageLabel }) {
 
     const minPoint = validPoints.reduce((a, b) => a.value < b.value ? a : b);
     const maxPoint = validPoints.reduce((a, b) => a.value > b.value ? a : b);
-
-    return {
-      metric,
-      min: minPoint.value,
-      max: maxPoint.value,
-      minTime: minPoint.t,
-      maxTime: maxPoint.t
-    };
+    return { metric, min: minPoint.value, max: maxPoint.value, minTime: minPoint.t, maxTime: maxPoint.t };
   });
-
-  const formatTime = (epochSeconds) => {
-    if (!epochSeconds) return '—';
-    return new Date(epochSeconds * 1000).toLocaleString();
-  };
 
   return (
     <div className="space-y-3">
-      <div ref={ref} className="relative rounded-lg border border-gray-100 dark:border-gray-700 p-4">
+      <div className="relative rounded-lg border border-gray-100 dark:border-gray-700 p-4">
         <span className="absolute right-4 top-4 text-xs text-gray-500 dark:text-gray-400">
           Average: {averageLabel}
         </span>
-        <TimeSeriesChart data={data} metrics={metrics} height={height} yDomain={[0, 100]} showLabels={false} />
+        {/* Chart now sizes itself using ratio; no external height calc */}
+        <TimeSeriesChart
+          data={data}
+          metrics={metrics}
+          ratio={3}
+          yDomain={[0, 100]}
+          showLabels={false}
+        />
       </div>
 
-      {/* Summary statistics below the graph */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 px-4">
-        {stats.map(({ metric, min, max, minTime, maxTime }) => (
-          <div key={metric.key} className="space-y-2">
-            <div className="flex items-center gap-2 mb-2">
+      {/* Summary statistics below the graph (unchanged visual) */}
+      <div className="flex flex-col gap-2 text-xs px-4">
+        {stats.map(({ metric, min, max }) => (
+          <div key={metric.key} className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
               <div className={`w-2 h-2 rounded-full ${metric.color}`} />
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{metric.label}</span>
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                {metric.label}
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="bg-gray-50 dark:bg-gray-800/60 rounded p-2 border border-gray-200 dark:border-gray-700">
-                <div className="text-gray-600 dark:text-gray-400 mb-1">Lowest</div>
-                <div className="font-semibold text-gray-900 dark:text-gray-100">
-                  {min != null ? `${min.toFixed(1)}%` : '—'}
-                </div>
-                <div className="text-gray-500 dark:text-gray-500 text-[10px] mt-1">
-                  {formatTime(minTime)}
-                </div>
-              </div>
-              <div className="bg-gray-50 dark:bg-gray-800/60 rounded p-2 border border-gray-200 dark:border-gray-700">
-                <div className="text-gray-600 dark:text-gray-400 mb-1">Highest</div>
-                <div className="font-semibold text-gray-900 dark:text-gray-100">
-                  {max != null ? `${max.toFixed(1)}%` : '—'}
-                </div>
-                <div className="text-gray-500 dark:text-gray-500 text-[10px] mt-1">
-                  {formatTime(maxTime)}
-                </div>
-              </div>
+            <div className="flex gap-4 text-gray-600 dark:text-gray-400">
+              <span>Low: <strong>{min?.toFixed?.(1) ?? '—'}%</strong></span>
+              <span>High: <strong>{max?.toFixed?.(1) ?? '—'}%</strong></span>
             </div>
           </div>
         ))}
@@ -360,7 +310,7 @@ export default function JobDetails() {
         // (Optional) seed event rows from sessionStorage if present
         let eventRows = [];
         try {
-          const seed = sessionStorage.getItem(`job_data_${summary.job_id}`);
+          const seed = sessionStorage.getItem(`job_data_${jobId}`);
           if (seed) {
             const parsed = JSON.parse(seed);
             eventRows = parsed
@@ -368,6 +318,36 @@ export default function JobDetails() {
               .map((r) => normalizeRowForTable(r, allowed, bookedBytesHeader, summaryMeta));
           }
         } catch { }
+
+        // Hydrate final end state on reload (in case SSE isn't active)
+        if (
+          summary.last_end &&
+          (summary.last_end.t != null ||
+          summary.last_end.exit_status != null ||
+          summary.last_end.exit_reason ||
+          summary.last_end.su_actual != null)
+        ) {
+          const endRowRaw = {
+            event: 'job_end',
+            t: summary.last_end.t ?? null,                // needs backend change #1
+            su_actual: summary.last_end.su_actual,
+            exit_status: summary.last_end.exit_status,
+            exit_reason: summary.last_end.exit_reason,
+            // carry metadata so table/banner look complete
+            job_id: summaryMeta.job_id,
+            user_id: summaryMeta.user_id,
+            queue: summaryMeta.queue,
+            job_name: summaryMeta.job_name,
+            project: summaryMeta.project,
+            booked_walltime: summaryMeta.booked_walltime,
+            booked_walltime_sec: summaryMeta.booked_walltime_sec,
+            booked_mem: summaryMeta.booked_mem,
+            booked_mem_bytes: bookedBytesHeader,
+            allowed_cpus: allowed,
+          };
+          const endRow = normalizeRowForTable(endRowRaw, allowed, bookedBytesHeader, summaryMeta);
+          eventRows.push(endRow);
+        }
 
         // Pre-fill dedupe set and state
         const withKeys = [...eventRows, ...sampleRows];
@@ -629,7 +609,7 @@ export default function JobDetails() {
           {/* Time Series Charts */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 md:p-8 shadow-sm">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 md:mb-6">Performance Metrics</h2>
-            <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <ChartPanel data={derivedSeries} metrics={[{ key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' }]} averageLabel={`${avgCpu.toFixed(1)}%`} />
               <ChartPanel data={derivedSeries} metrics={[{ key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }]} averageLabel={`${avgMem.toFixed(1)}%`} />
             </div>

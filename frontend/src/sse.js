@@ -1,5 +1,5 @@
 // src/sse.js
-// Lightweight SSE over fetch so we can include Authorization Bearer tokens.
+// Robust SSE over fetch with Authorization, proper parsing, heartbeats, and reconnects.
 
 function getClerk() {
   return typeof window !== "undefined" ? window.Clerk : undefined;
@@ -8,7 +8,6 @@ function getClerk() {
 async function bearerHeader() {
   const clerk = getClerk();
   try {
-    // Ensure Clerk is loaded and force a fresh token to avoid 401/403 from stale cache
     await clerk?.load?.();
     const token = await clerk?.session?.getToken({
       template: "Authentication",
@@ -20,77 +19,196 @@ async function bearerHeader() {
   }
 }
 
-/**
- * Open an SSE stream using Fetch (so we can send Authorization).
- * Returns { close() }.
- */
-export async function openSSE(url, { onOpen, onMessage, onError } = {}) {
-  const ctrl = new AbortController();
-  let reader;
+export function openSSE(url, { onOpen, onMessage, onError } = {}) {
+  let aborted = false;
+  let reader = null;
+  let ctrl = null;
+  let reconnectTimer = null;
+  let lastEventId = null;
 
-  try {
-    const headers = await bearerHeader();
-    const res = await fetch(url, {
-      method: "GET",
-      headers,
-      signal: ctrl.signal,
-    });
+  const HEARTBEAT_TIMEOUT_MS = 60_000; // if nothing arrives for a minute, reconnect
+  let heartbeatTimer = null;
 
-    if (!res.ok || !res.body) {
-      onError && onError(new Error(`SSE failed: ${res.status}`));
-      return { close() {} };
+  const clearTimers = () => {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
+    if (heartbeatTimer) {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  };
 
-    onOpen && onOpen();
+  const scheduleHeartbeat = () => {
+    if (HEARTBEAT_TIMEOUT_MS <= 0) return;
+    if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    heartbeatTimer = setTimeout(() => {
+      // stale connection: force reconnect
+      safelyAbort();
+    }, HEARTBEAT_TIMEOUT_MS);
+  };
 
-    reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
+  const safelyAbort = () => {
+    try { ctrl?.abort?.(); } catch {}
+  };
 
-    (async () => {
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
+  const cleanup = () => {
+    try { reader?.cancel?.(); } catch {}
+    reader = null;
+    ctrl = null;
+    clearTimers();
+  };
 
-          // Process complete SSE events separated by blank lines
-          let sep;
-          while ((sep = buffer.indexOf("\n\n")) >= 0) {
-            const chunk = buffer.slice(0, sep);
-            buffer = buffer.slice(sep + 2);
+  const reconnect = (attempt) => {
+    if (aborted) return;
+    const base = 1000;            // 1s
+    const max = 15000;            // 15s cap
+    const delay = Math.min(max, base * Math.pow(2, attempt)); // 1s,2s,4s,8s,15s...
+    reconnectTimer = setTimeout(() => connect(attempt + 1), delay);
+  };
 
-            // Each event can have multiple lines; parse those starting with "data: "
-            const lines = chunk.split(/\r?\n/);
-            for (const line of lines) {
-              if (line.startsWith("data: ")) {
-                const dataStr = line.slice(6);
-                try {
-                  const parsed = JSON.parse(dataStr);
-                  onMessage && onMessage(parsed);
-                } catch {
-                  // ignore invalid frames
-                }
-              }
-              // ignore comments (:ok) and other fields
+  async function connect(attempt = 0) {
+    if (aborted) return;
+
+    cleanup();
+    ctrl = new AbortController();
+
+    try {
+      const auth = await bearerHeader();
+      const headers = {
+        ...auth,
+        "Accept": "text/event-stream",
+        "Cache-Control": "no-cache",
+        // NOTE: Browsers ignore 'Connection' header; leaving it out avoids warnings.
+        ...(lastEventId ? { "Last-Event-ID": lastEventId } : {}),
+      };
+
+      const res = await fetch(url, {
+        method: "GET",
+        headers,
+        signal: ctrl.signal,
+      });
+
+      if (!res.ok || !res.body) {
+        // Hard failure → notify once, then try reconnecting.
+        onError && onError(new Error(`SSE failed: ${res.status}`));
+        return reconnect(attempt);
+      }
+
+      // Connected!
+      onOpen && onOpen();
+      scheduleHeartbeat();
+
+      reader = res.body.getReader();
+      const decoder = new TextDecoder();
+
+      // RFC-compliant SSE parsing state
+      let buffer = "";
+      let eventName = "message";
+      let dataLines = [];
+      let pendingId = lastEventId;
+
+      const dispatchEvent = () => {
+        if (!dataLines.length) return;
+        const dataStr = dataLines.join("\n");
+        // Only parse JSON for 'message' events or any event with JSON payloads
+        try {
+          const parsed = JSON.parse(dataStr);
+          onMessage && onMessage(parsed, { event: eventName, id: pendingId || null });
+        } catch {
+          // Non-JSON payloads are ignored for your current usage.
+          // If you later send non-JSON events, expose another callback or pass raw string.
+        }
+        dataLines = [];
+        eventName = "message";
+      };
+
+      // Read loop
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        scheduleHeartbeat(); // got bytes → connection alive
+
+        buffer += decoder.decode(value, { stream: true });
+
+        // Split on CRLF or LF boundaries into complete "fields blocks"
+        let idx;
+        while ((idx = buffer.indexOf("\n\n")) !== -1 || (idx = buffer.indexOf("\r\n\r\n")) !== -1) {
+          const chunk = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + (buffer[idx] === "\r" ? 4 : 2));
+
+          // Process chunk line by line
+          const lines = chunk.split(/\r?\n/);
+          // Reset per-event fields BEFORE parsing block per spec
+          eventName = "message";
+          dataLines = [];
+          // don't reset pendingId here; 'id' field applies after dispatch
+
+          for (const raw of lines) {
+            // Comment / heartbeat
+            if (!raw || raw.startsWith(":")) {
+              // heartbeat like ":ok" — just ignore content; heartbeat already refreshes timer
+              continue;
+            }
+            // field:value or field: value
+            const colon = raw.indexOf(":");
+            let field, value;
+            if (colon === -1) {
+              field = raw;
+              value = "";
+            } else {
+              field = raw.slice(0, colon);
+              value = raw.slice(colon + 1);
+              if (value.startsWith(" ")) value = value.slice(1);
+            }
+
+            switch (field) {
+              case "event":
+                eventName = value || "message";
+                break;
+              case "data":
+                dataLines.push(value);
+                break;
+              case "id":
+                pendingId = value || ""; // empty is valid and clears Last-Event-ID
+                break;
+              case "retry":
+                // Optional: you could adapt backoff based on server hint
+                break;
+              default:
+                // ignore unknown fields
+                break;
             }
           }
+
+          // Blank line ended the event → dispatch
+          dispatchEvent();
+          // Persist last event id if any provided
+          if (typeof pendingId === "string") lastEventId = pendingId;
         }
-      } catch (err) {
-        // Reader was aborted or network error
-        if (ctrl.signal.aborted) return;
-        onError && onError(err);
       }
-    })();
-  } catch (err) {
-    onError && onError(err);
+
+      // Natural close from server → try reconnecting
+      if (!aborted) reconnect(attempt);
+    } catch (err) {
+      if (aborted) return; // closed by client
+      onError && onError(err);
+      reconnect(attempt);
+    } finally {
+      cleanup();
+    }
   }
+
+  // Kick off initial connection (async), but return a sync handle now.
+  connect(0);
 
   return {
     close() {
-      try {
-        ctrl.abort();
-      } catch {}
+      aborted = true;
+      cleanup();
+      safelyAbort();
     },
   };
 }
