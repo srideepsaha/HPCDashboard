@@ -644,12 +644,13 @@ SELECT
     AVG(pl.system_cpu_efficiency_display) AS avg_cpu_efficiency,
     j.booked_mem_byte,
     j.booked_mem_gbyte_display AS booked_mem_gbyte,
+    j.booked_walltime_sec,
     j.booked_walltime_display,
     j.status AS job_status
 FROM hpc_job j
 JOIN hpc_user u ON j.uid = u.uid
 LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
-GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project, j.booked_mem_byte, j.booked_mem_gbyte_display, j.booked_walltime_display, j.status
+GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project, j.booked_mem_byte, j.booked_mem_gbyte_display, j.booked_walltime_sec, j.booked_walltime_display, j.status
 ORDER BY u.user_id, j.job_id;
 
 -------------------------------------------
