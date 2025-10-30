@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 
-export default function TimeSeriesChart({ data, metrics, height = 200, className = '', yDomain = null }) {
+export default function TimeSeriesChart({ data, metrics, height = 200, className = '', yDomain = null, showLabels = true }) {
   const [hoveredPoint, setHoveredPoint] = useState(null);
 
   const prepared = useMemo(() => {
@@ -104,8 +104,8 @@ export default function TimeSeriesChart({ data, metrics, height = 200, className
     );
   });
 
-  const markerStride = Math.max(1, Math.ceil(prepared.length / 60));
-  const labelStride = Math.max(1, Math.ceil(prepared.length / 30));
+  const markerStride = showLabels ? Math.max(1, Math.ceil(prepared.length / 60)) : prepared.length + 1;
+  const labelStride = showLabels ? Math.max(1, Math.ceil(prepared.length / 30)) : prepared.length + 1;
 
   const lines = metrics.map((metric) => {
     const pointList = prepared
@@ -131,40 +131,38 @@ export default function TimeSeriesChart({ data, metrics, height = 200, className
           const cy = yScales[metric.key](value);
           const pointKey = `${metric.key}-${i}`;
           const isHovered = hoveredPoint === pointKey;
-          const showMarker = isHovered || i % markerStride === 0 || i === prepared.length - 1;
-          const showLabel = isHovered || (i % labelStride === 0 && (i === 0 || i === prepared.length - 1 || labelStride <= 5));
-          if (!showMarker && !showLabel) return null;
+          
           return (
             <g key={pointKey}>
+              {/* Invisible larger circle for easier hovering */}
               <circle
                 cx={cx}
                 cy={cy}
-                r="12"
+                r="8"
                 fill="transparent"
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredPoint(pointKey)}
                 onMouseLeave={() => setHoveredPoint(null)}
               />
-              {showMarker && (
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={isHovered ? '6' : '4'}
-                  fill="currentColor"
-                  className={`opacity-80 cursor-pointer transition-all duration-200 ${isHovered ? 'opacity-100' : ''}`}
-                  onMouseEnter={() => setHoveredPoint(pointKey)}
-                  onMouseLeave={() => setHoveredPoint(null)}
-                />
-              )}
-              {showLabel && (
-                <text
-                  x={cx}
-                  y={cy - (isHovered ? 14 : 10)}
-                  textAnchor="middle"
-                  className={`fill-current transition-all duration-200 ${isHovered ? 'text-sm font-semibold' : 'text-[10px]'} opacity-80`}
-                >
-                  {formatValue(value, metric)}
-                </text>
+              {/* Visible marker on hover */}
+              {isHovered && (
+                <>
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r="4"
+                    fill="currentColor"
+                    className="opacity-90"
+                  />
+                  <text
+                    x={cx}
+                    y={cy - 12}
+                    textAnchor="middle"
+                    className="fill-current text-xs font-semibold opacity-90"
+                  >
+                    {formatValue(value, metric)}
+                  </text>
+                </>
               )}
             </g>
           );
