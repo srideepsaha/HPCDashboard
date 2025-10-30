@@ -34,6 +34,10 @@ function useAspectHeight(ratio = 16 / 9) {
   return { ref, height };
 }
 
+// keep only keys that actually have values
+const pruneUndefined = (obj) =>
+  Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null));
+
 /** Convert memory strings like "4294967296b", "4096mb", "4gb" → bytes */
 const parseMemToBytes = (s) => {
   if (!s) return 0;
@@ -409,6 +413,34 @@ export default function JobDetails() {
 
         if (seenKeyRef.current.has(key)) return;
         seenKeyRef.current.add(key);
+
+        // Persist compact event rows so a reload/back-nav can reconstruct completion state
+        if (tableRow.event === 'job_start' || tableRow.event === 'job_end') {
+          try {
+            const ssKey = `job_data_${jobId}`;
+            const existing = JSON.parse(sessionStorage.getItem(ssKey) || '[]');
+
+            const compact = pruneUndefined({
+              event: tableRow.event,          // "job_start" | "job_end"
+              t: tableRow.t,                  // timestamp (epoch seconds)
+              user_id: tableRow.user_id,      // start has this
+              job_id: tableRow.job_id,        // start/end have this
+              // end-only fields (fine if absent on start):
+              exit_status: tableRow.exit_status,
+              exit_reason: tableRow.exit_reason,
+              su_actual: tableRow.su_actual,
+              // nice-to-have metadata (present on start or from meta merging):
+              booked_mem: tableRow.booked_mem,
+              booked_walltime: tableRow.booked_walltime,
+              allowed_cpus: tableRow.allowed_cpus,
+            });
+
+            sessionStorage.setItem(
+              ssKey,
+              JSON.stringify([...existing, compact].slice(-10)) // keep last 10 events max
+            );
+          } catch {}
+        }
 
         setTimeSeriesData(prev => {
           const next = prev.concat([tableRow]);
