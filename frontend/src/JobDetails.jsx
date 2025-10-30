@@ -6,11 +6,11 @@ import { useTheme } from './hooks/useTheme';
 import { fetchJob, fetchJobTimeseries, openJobStream } from './api';
 
 /**
- * Hook: observe an element's content box width and keep 16:9 height.
+ * Hook: observe an element's content box width and keep aspect ratio height.
  */
-function useAspectHeight(ratio = 16 / 9) {
+function useAspectHeight(ratio = 3) {
   const ref = useRef(null);
-  const [height, setHeight] = useState(400);
+  const [height, setHeight] = useState(200);
 
   useLayoutEffect(() => {
     if (!ref.current) return;
@@ -171,15 +171,77 @@ const normalizeRowForTable = (row, allowedCpus, bookedBytes, fallbackMeta = {}) 
   };
 };
 
-/** Single metric chart panel (16:9) */
+/** Single metric chart panel with summary statistics */
 function ChartPanel({ data, metrics, averageLabel }) {
-  const { ref, height } = useAspectHeight(16 / 9);
+  const { ref, height } = useAspectHeight(3);
+
+  // Calculate min, max, and their timestamps for each metric
+  const stats = metrics.map(metric => {
+    const validPoints = data
+      .map(d => ({ value: d[metric.key], t: d.t }))
+      .filter(p => Number.isFinite(p.value));
+
+    if (validPoints.length === 0) {
+      return { metric, min: null, max: null, minTime: null, maxTime: null };
+    }
+
+    const minPoint = validPoints.reduce((a, b) => a.value < b.value ? a : b);
+    const maxPoint = validPoints.reduce((a, b) => a.value > b.value ? a : b);
+
+    return {
+      metric,
+      min: minPoint.value,
+      max: maxPoint.value,
+      minTime: minPoint.t,
+      maxTime: maxPoint.t
+    };
+  });
+
+  const formatTime = (epochSeconds) => {
+    if (!epochSeconds) return '—';
+    return new Date(epochSeconds * 1000).toLocaleString();
+  };
+
   return (
-    <div ref={ref} className="relative rounded-lg border border-gray-100 dark:border-gray-700 p-4 md:p-6">
-      <span className="absolute right-4 top-4 md:right-6 md:top-6 text-xs md:text-sm text-gray-500 dark:text-gray-400">
-        Average: {averageLabel}
-      </span>
-      <TimeSeriesChart data={data} metrics={metrics} height={height} yDomain={[0, 100]} />
+    <div className="space-y-3">
+      <div ref={ref} className="relative rounded-lg border border-gray-100 dark:border-gray-700 p-4">
+        <span className="absolute right-4 top-4 text-xs text-gray-500 dark:text-gray-400">
+          Average: {averageLabel}
+        </span>
+        <TimeSeriesChart data={data} metrics={metrics} height={height} yDomain={[0, 100]} showLabels={false} />
+      </div>
+
+      {/* Summary statistics below the graph */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 px-4">
+        {stats.map(({ metric, min, max, minTime, maxTime }) => (
+          <div key={metric.key} className="space-y-2">
+            <div className="flex items-center gap-2 mb-2">
+              <div className={`w-2 h-2 rounded-full ${metric.color}`} />
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{metric.label}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="bg-gray-50 dark:bg-gray-800/60 rounded p-2 border border-gray-200 dark:border-gray-700">
+                <div className="text-gray-600 dark:text-gray-400 mb-1">Lowest</div>
+                <div className="font-semibold text-gray-900 dark:text-gray-100">
+                  {min != null ? `${min.toFixed(1)}%` : '—'}
+                </div>
+                <div className="text-gray-500 dark:text-gray-500 text-[10px] mt-1">
+                  {formatTime(minTime)}
+                </div>
+              </div>
+              <div className="bg-gray-50 dark:bg-gray-800/60 rounded p-2 border border-gray-200 dark:border-gray-700">
+                <div className="text-gray-600 dark:text-gray-400 mb-1">Highest</div>
+                <div className="font-semibold text-gray-900 dark:text-gray-100">
+                  {max != null ? `${max.toFixed(1)}%` : '—'}
+                </div>
+                <div className="text-gray-500 dark:text-gray-500 text-[10px] mt-1">
+                  {formatTime(maxTime)}
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -439,7 +501,7 @@ export default function JobDetails() {
               ssKey,
               JSON.stringify([...existing, compact].slice(-10)) // keep last 10 events max
             );
-          } catch {}
+          } catch { }
         }
 
         setTimeSeriesData(prev => {
