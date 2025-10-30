@@ -1,0 +1,331 @@
+#!/bin/bash
+set -euo pipefail
+
+APP_NAME="gadi-app"
+
+# ------------------ Defaults ------------------
+PY_MOD_DEFAULT="python3/3.11.7"
+VENV_DEFAULT="$HOME/venvs/py311"
+REQS_DEFAULT="requirements.txt"
+
+PROJECT_DEFAULT="nf33"
+QUEUE_DEFAULT="normal"
+NCPUS_DEFAULT=4
+MEM_DEFAULT="4GB"
+WALLTIME_DEFAULT="00:10:00"
+JOBFS_DEFAULT="100MB"
+STORAGE_DEFAULT="gdata/nf33+scratch/nf33"
+
+API_BASE_DEFAULT="${PSUTIL_INGEST_BASE_URL:-}"   # optional streaming
+TOKEN_DEFAULT="${PSUTIL_INGEST_TOKEN:-}"         # optional auth token (new)
+# ------------------------------------------------
+
+usage_root() {
+  cat <<USAGE
+${APP_NAME} <command> [options]
+
+Commands:
+  run     Submit a job (bootstrap venv if needed, generate PBS, qsub)
+  help    Show this help
+
+Run "${APP_NAME} help run" for run options.
+USAGE
+}
+
+usage_run() {
+  cat <<'USAGE'
+Usage: gadi-app run [options]
+  --target <file-or-command>   What to run (e.g. job.py | job.sh | app.c | "python -m pkg" | "mpirun -np 8 ./a.out")
+
+  # Python / modules
+  --py-mod <module>            Python module to load (default: python3/3.11.7)
+  --load <module>              Load an extra module (repeatable), e.g. --load openmpi/4.1.5 --load netcdf/4.9.2
+  --venv <path>                Virtualenv path (default: ~/venvs/py311)
+  --reqs <file>                Pip requirements file (default: requirements.txt)
+
+  # PBS resources
+  --project <P>                PBS project (default: nf33)
+  --queue <Q>                  PBS queue (default: normal)
+  --ncpus <N>                  PBS ncpus (default: 4)
+  --mem <SIZE>                 PBS mem (default: 4GB)
+  --walltime <HH:MM:SS>        PBS walltime (default: 00:10:00)
+  --jobfs <SIZE>               PBS jobfs (default: 100MB)
+  --storage <STR>              PBS storage (default: gdata/nf33+scratch/nf33)
+  --name <JOBNAME>             PBS job name (default: derived from target)
+
+  # Telemetry (optional)
+  --api-base <URL>             If set, stream NDJSON to this ingest API base
+  --api-token <TOKEN>          If set, include this token in telemetry requests
+
+Examples:
+  gadi-app run --target job.py
+  gadi-app run --target app.c --load gcc/12.2.0
+  gadi-app run --target "mpirun -np 8 ./a.out" --load openmpi/4.1.5
+  gadi-app run --target convert.py --load netcdf/4.9.2 --load hdf5/1.14.3
+USAGE
+}
+
+emit_pbs_script() {
+  # Writes a PBS script to the path given as $1
+  local out="$1"
+  cat > "$out" <<'PBS'
+#!/bin/bash
+#PBS -j oe
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+# ----------- Config from environment (qsub -v) -----------
+PY_MOD="${PY_MOD:-python3/3.11.7}"
+VENV_PATH="${VENV_PATH:-$HOME/venvs/py311}"
+JOB_TARGET="${JOB_TARGET:-job.py}"      # file or command string
+EXTRA_MODULES="${EXTRA_MODULES:-}"      # comma-separated (e.g. "openmpi/4.1.5,netcdf/4.9.2)"
+export PSUTIL_INGEST_BASE_URL="${PSUTIL_INGEST_BASE_URL:-}"   # optional
+export PSUTIL_INGEST_TOKEN="${PSUTIL_INGEST_TOKEN:-}"         # optional (new)
+# ----------------------------------------------------------
+
+# ------------------- PBS metadata (single qstat) -------------------
+QSTAT_F="$(qstat -f "$PBS_JOBID" 2>/dev/null || true)"
+
+BOOKED_WALLTIME="$(printf '%s\n' "$QSTAT_F" | awk -F= '/Resource_List.walltime/ {gsub(/[[:space:]]/,"",$2); print $2; exit}')"
+BOOKED_MEM="$(printf '%s\n' "$QSTAT_F" | awk -F= '/Resource_List.mem/ {gsub(/[[:space:]]/,"",$2); print $2; exit}')"
+QUEUE="$(printf '%s\n' "$QSTAT_F" | awk -F= '/^[[:space:]]*queue[[:space:]]*=/ {gsub(/[[:space:]]/,"",$2); print $2; exit}')"
+JOB_NAME="$(printf '%s\n' "$QSTAT_F" | awk -F= '/^[[:space:]]*Job_Name[[:space:]]*=/ {sub(/^[[:space:]]*/,"",$2); sub(/[[:space:]]*$/,"",$2); print $2; exit}')"
+PROJECT="$(printf '%s\n' "$QSTAT_F" | awk -F= '/^[[:space:]]*project[[:space:]]*=/ {gsub(/[[:space:]]/,"",$2); print $2; exit}')"
+
+: "${BOOKED_WALLTIME:=00:00:00}"
+: "${BOOKED_MEM:=0GB}"
+: "${QUEUE:=unknown}"
+: "${JOB_NAME:=${PBS_JOBNAME:-unknown}}"
+: "${PROJECT:=unknown}"
+# --------------------------------------------------------------------
+
+# ------------------- Modules & venv -------------------
+module purge
+module load "$PY_MOD"
+
+if [[ -n "$EXTRA_MODULES" ]]; then
+  IFS=',' read -r -a EXTRA <<< "$EXTRA_MODULES"
+  for m in "${EXTRA[@]}"; do
+    [[ -n "$m" ]] && module load "$m"
+  done
+fi
+
+source "$VENV_PATH/bin/activate"
+
+# ------------------- Telemetry start -------------------
+PSU_LOG="$PBS_O_WORKDIR/psutil_${PBS_JOBID}.log"
+PSU_SUM="$PBS_O_WORKDIR/psutil_${PBS_JOBID}.summary.json"
+printf '{"event":"job_start","user_id":"%s","job_id":"%s","queue":"%s","job_name":"%s","project":"%s","booked_walltime":"%s","booked_mem":"%s","t":%.3f}\n' \
+       "$USER" "$PBS_JOBID" "$QUEUE" "$JOB_NAME" "$PROJECT" "$BOOKED_WALLTIME" "$BOOKED_MEM" "$(date +%s.%3N)" > "$PSU_LOG"
+
+python3 new_psutil.py \
+  --tree-pid $$ --interval 0.5 --outfile "$PSU_LOG" --summary "$PSU_SUM" \
+  --user-id "$USER" --job-id "$PBS_JOBID" --booked-walltime "$BOOKED_WALLTIME" \
+  --booked-mem "$BOOKED_MEM" --queue "$QUEUE" --job-name "$JOB_NAME" --project "$PROJECT" \
+  2> "$PBS_O_WORKDIR/psutil_err_${PBS_JOBID}.log" &
+PSU_PID=$!
+
+# ------------------- Dispatcher -------------------
+RUN_CMD=()
+
+if [[ -e "$JOB_TARGET" ]]; then
+  case "$JOB_TARGET" in
+    *.c) echo "Compiling C source"; gcc -O3 -march=native -o "${JOB_TARGET%.c}" "$JOB_TARGET"; RUN_CMD=( "./${JOB_TARGET%.c}" );;
+    *.cpp|*.cc) echo "Compiling C++ source"; g++ -O3 -march=native -o "${JOB_TARGET%.*}" "$JOB_TARGET"; RUN_CMD=( "./${JOB_TARGET%.*}" );;
+    *.py) RUN_CMD=( python -u "$JOB_TARGET" );;
+    *.sh) chmod +x "$JOB_TARGET"; RUN_CMD=( bash "$JOB_TARGET" );;
+    *) chmod +x "$JOB_TARGET"; RUN_CMD=( "$JOB_TARGET" );;
+  esac
+else
+  RUN_CMD=( bash -lc "$JOB_TARGET" )
+fi
+
+echo "Run command: ${RUN_CMD[*]}"
+/usr/bin/time -v "${RUN_CMD[@]}" 2>&1 | tee "$PBS_O_WORKDIR/job_${PBS_JOBID}.log"
+
+kill "$PSU_PID" 2>/dev/null || true
+wait "$PSU_PID" 2>/dev/null || true
+PBS
+  chmod +x "$out"
+}
+
+# ------------------- Runner -------------------
+run_cmd() {
+  local PY_MOD="$PY_MOD_DEFAULT"
+  local VENV_PATH="$VENV_DEFAULT"
+  local REQS_FILE="$REQS_DEFAULT"
+  local PROJECT="$PROJECT_DEFAULT"
+  local QUEUE="$QUEUE_DEFAULT"
+  local NCPUS="$NCPUS_DEFAULT"
+  local MEM="$MEM_DEFAULT"
+  local WALLTIME="$WALLTIME_DEFAULT"
+  local JOBFS="$JOBFS_DEFAULT"
+  local STORAGE="$STORAGE_DEFAULT"
+  local JOB_TARGET=""
+  local JOB_NAME=""
+  local API_BASE="$API_BASE_DEFAULT"
+  local TOKEN="$TOKEN_DEFAULT"
+  local EXTRA_LOADS=()
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target) JOB_TARGET="$2"; shift 2;;
+      --py-mod) PY_MOD="$2"; shift 2;;
+      --load) EXTRA_LOADS+=("$2"); shift 2;;
+      --venv) VENV_PATH="$2"; shift 2;;
+      --reqs) REQS_FILE="$2"; shift 2;;
+      --project) PROJECT="$2"; shift 2;;
+      --queue) QUEUE="$2"; shift 2;;
+      --ncpus) NCPUS="$2"; shift 2;;
+      --mem) MEM="$2"; shift 2;;
+      --walltime) WALLTIME="$2"; shift 2;;
+      --jobfs) JOBFS="$2"; shift 2;;
+      --storage) STORAGE="$2"; shift 2;;
+      --name) JOB_NAME="$2"; shift 2;;
+      --api-base) API_BASE="$2"; shift 2;;
+      --api-token) TOKEN="$2"; shift 2;;
+      -h|--help) usage_run; exit 0;;
+      *) echo "Unknown option: $1"; usage_run; exit 2;;
+    esac
+  done
+
+  [[ -n "$JOB_TARGET" ]] || { echo "ERROR: --target is required"; usage_run; exit 2; }
+
+  if [[ -z "$JOB_NAME" ]]; then
+    if [[ -e "$JOB_TARGET" ]]; then
+      JOB_NAME="${JOB_TARGET##*/}"
+      JOB_NAME="${JOB_NAME%.*}"
+    else
+      JOB_NAME="job"
+    fi
+  fi
+
+  module load "$PY_MOD"
+  if [[ ! -d "$VENV_PATH" ]]; then
+    echo ">> Creating venv at $VENV_PATH"
+    python3 -m venv "$VENV_PATH" --system-site-packages
+  fi
+  source "$VENV_PATH/bin/activate"
+  python3 -m pip install -q --upgrade pip wheel setuptools
+  [[ -f "$REQS_FILE" ]] && python3 -m pip install -q -r "$REQS_FILE"
+
+  local EXTRA_MODULES_STR=""
+  ((${#EXTRA_LOADS[@]})) && EXTRA_MODULES_STR=$(IFS=,; echo "${EXTRA_LOADS[*]}")
+
+  local PBS_FILE
+  PBS_FILE="$(mktemp -p "$PWD" .gadi_app_pbs.XXXXXX.sh)"
+  emit_pbs_script "$PBS_FILE"
+
+  echo ">> Submitting PBS job..."
+  JOBID=$(qsub -P "$PROJECT" -q "$QUEUE" -l "ncpus=$NCPUS,mem=$MEM,walltime=$WALLTIME,jobfs=$JOBFS,storage=$STORAGE" \
+         -N "$JOB_NAME" -j oe \
+         -v "PY_MOD=$PY_MOD,VENV_PATH=$VENV_PATH,JOB_TARGET=$JOB_TARGET,EXTRA_MODULES=$EXTRA_MODULES_STR,PSUTIL_INGEST_BASE_URL=$API_BASE,PSUTIL_INGEST_TOKEN=$TOKEN" \
+         "$PBS_FILE")
+  echo "Submitted: $JOBID"
+
+  # ============= Watcher & optional HTTP tailer (no qstat; default paths) =============
+  JOBNUM=${JOBID%%.*}
+  local LOG="psutil_${JOBID}.log"
+
+  # Resolve default stdout path(s) used by PBS when no -o/-e provided and -j oe is set.
+  # Canonical default: $PWD/<Job_Name>.o<JobNUM>.
+  resolve_out_path() {
+    local workdir="$1"
+    local jobname="$2"
+    local jobnum="$3"
+
+    # Primary expected path
+    local p1="${workdir}/${jobname}.o${jobnum}"
+
+    # Some schedulers may include the full JOBID (rare); keep as fallback
+    local p2="${workdir}/${jobname}.o${JOBID}"
+
+    # Wait until one of the candidates exists and is non-empty
+    while true; do
+      for candidate in "$p1" "$p2"; do
+        if [[ -s "$candidate" ]]; then
+          printf '%s' "$candidate"
+          return 0
+        fi
+      done
+
+      # As a last-ditch fallback, try any .o<jobnum> pattern (handles slight name mismatches)
+      local globmatch
+      globmatch=$(ls -1 "${workdir}"/*.o"${jobnum}" 2>/dev/null | head -n1 || true)
+      if [[ -n "${globmatch:-}" && -s "$globmatch" ]]; then
+        printf '%s' "$globmatch"
+        return 0
+      fi
+      sleep 2
+    done
+  }
+
+  {
+    set -euo pipefail
+    WORKDIR=$PWD
+
+    OUT_PATH="$(resolve_out_path "$WORKDIR" "$JOB_NAME" "$JOBNUM")"
+    echo "Watcher: following PBS output at: $OUT_PATH"
+
+    # Wait for "Service Units" (epilogue) to appear after job completion
+    if command -v inotifywait >/dev/null 2>&1; then
+      while ! grep -q "Service Units" "$OUT_PATH"; do
+        inotifywait -q -e modify "$OUT_PATH" || sleep 2
+      done
+    else
+      while ! grep -q "Service Units" "$OUT_PATH"; do sleep 2; done
+    fi
+
+    su_actual=$(awk -F': *' '/^[[:space:]]*Service Units/ {print $2+0}' "$OUT_PATH" | head -n1)
+
+    exit_line=$(awk -F': *' '/^[[:space:]]*Exit Status/ {sub(/^[[:space:]]*/,"",$2); print $2; exit}' "$OUT_PATH")
+    first_token=$(printf '%s\n' "$exit_line" | awk '{print $1}')
+    if [[ "$first_token" =~ ^-?[0-9]+$ ]]; then
+      exit_status=$first_token
+      exit_reason=$(printf '%s\n' "$exit_line" | sed -nE 's/^[^(]*\((.*)\).*/\1/p')
+      exit_reason=${exit_reason:-"Success"}
+    else
+      exit_status=-1
+      exit_reason="$exit_line"
+    fi
+
+    esc() { s=$1; s=${s//\\/\\\\}; s=${s//\"/\\\"}; printf '%s' "$s"; }
+    exit_reason_esc=$(esc "$exit_reason")
+
+    if ! tail -n1 "$LOG" 2>/dev/null | grep -q '"event":"job_end"'; then
+      printf '{"event":"job_end","user_id":"%s","job_id":"%s","su_actual":%.3f,"exit_status":%d,"exit_reason":"%s","t":%.3f}\n' \
+        "$USER" "$JOBID" "${su_actual:-0}" "$exit_status" "$exit_reason_esc" "$(date +%s.%3N)" >> "$LOG"
+      echo "Appended job_end: su_actual=$su_actual, exit_status=$exit_status, reason='"${exit_reason:-}"' → $LOG"
+    fi
+  } &
+
+  # Optional HTTP tailer if API base provided
+  if [[ -n "${API_BASE}" ]]; then
+    export PSUTIL_INGEST_BASE_URL="${API_BASE}"
+    export PSUTIL_INGEST_TOKEN="${TOKEN}"
+    python3 tail_ndjson_to_http.py \
+      --file "$LOG" \
+      --job-id "$JOBID" \
+      --user-id "$USER" \
+      --source-name "$LOG" \
+      --batch-size 1 \
+      --poll-interval 0.5 \
+      --idle-exit-seconds 600 \
+      --endpoint "${API_BASE%/}/ingest/buffer/bulk"
+  else
+    echo "No --api-base provided; telemetry will be written locally to $LOG."
+    wait
+  fi
+  # ============================================================================
+}
+
+main() {
+  local cmd="${1:-help}"; shift || true
+  case "$cmd" in
+    run) run_cmd "$@";;
+    help|--help|-h) usage_root;;
+    *) echo "Unknown command: $cmd"; usage_root; exit 2;;
+  esac
+}
+
+main "$@"
