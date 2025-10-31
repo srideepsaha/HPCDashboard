@@ -498,14 +498,14 @@ SELECT
     pl.system_cpu_efficiency_display AS system_cpu_efficiency,
     j.booked_walltime_display AS booked_walltime,
     j.booked_walltime_sec,
-    j.booked_mem_gbyte_display * 1024 * 1024 * 1024 AS booked_mem_bytes
+    j.booked_mem_byte AS booked_mem_bytes
 FROM hpc_job j
 JOIN hpc_user u ON u.uid = j.uid
 JOIN hpc_psutil_log pl ON pl.jid = j.jid
 JOIN hpc_log_cpu lc ON lc.lid = pl.lid
 GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project,
          pl.t, pl.cpu_pct_sum, pl.rss_bytes_sum, pl.n_procs, pl.system_cpu_efficiency_display,
-         j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_gbyte_display
+         j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_byte
 ORDER BY pl.t;
 
 -------------------------------------------
@@ -528,7 +528,7 @@ SELECT jsonb_build_object(
         'system_cpu_efficiency', pl.system_cpu_efficiency_display,
         'booked_walltime', j.booked_walltime_display,
         'booked_walltime_sec', j.booked_walltime_sec,
-        'booked_mem_bytes', j.booked_mem_gbyte_display * 1024 * 1024 * 1024
+        'booked_mem_bytes', j.booked_mem_byte
     )
 FROM hpc_job j
 JOIN hpc_user u ON u.uid = j.uid
@@ -537,7 +537,7 @@ JOIN hpc_log_cpu lc ON lc.lid = pl.lid
 GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project,
          pl.t, pl.cpu_pct_sum, pl.rss_bytes_sum, pl.n_procs,
          pl.system_cpu_efficiency_display,
-         j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_gbyte_display
+         j.booked_walltime_display, j.booked_walltime_sec, j.booked_mem_byte
 ORDER BY pl.t;
 
 -------------------------------------------
@@ -620,7 +620,7 @@ samples AS (
         date_trunc('day', jd.t) AS day_bucket,
         CASE
             WHEN jd.booked_mem_bytes > 0
-            THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100) , 100)
+            THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100, 0) , 100)
         END AS mem_pct
     FROM vw_job_detail jd
     JOIN scoped_jobs sj ON sj.job_id = jd.job_id
@@ -634,24 +634,37 @@ ORDER BY user_id, day_bucket;
 -------------------------------------------
 -- View - Job Table (filterable)
 -------------------------------------------
-CREATE OR REPLACE VIEW vw_job_overview AS
-SELECT
-    u.user_id,
-    j.job_id,
-    j.queue,
-    j.job_name,
-    j.project,
-    AVG(pl.system_cpu_efficiency_display) AS avg_cpu_efficiency,
-    j.booked_mem_byte,
-    j.booked_mem_gbyte_display AS booked_mem_gbyte,
-    j.booked_walltime_sec,
-    j.booked_walltime_display,
-    j.status AS job_status
-FROM hpc_job j
-JOIN hpc_user u ON j.uid = u.uid
-LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
-GROUP BY u.user_id, j.job_id, j.queue, j.job_name, j.project, j.booked_mem_byte, j.booked_mem_gbyte_display, j.booked_walltime_sec, j.booked_walltime_display, j.status
-ORDER BY u.user_id, j.job_id;
+CREATE VIEW vw_job_overview AS
+    SELECT
+        u.user_id,
+        j.job_id,
+        j.queue,
+        j.job_name,
+        j.project,
+        (ROUND((AVG(pl.system_cpu_efficiency_display) * 100.0)::numeric,              1))::double precision AS avg_cpu_efficiency,
+        CASE
+            WHEN j.booked_mem_byte > 0
+            THEN (ROUND((AVG(pl.rss_bytes_sum)::numeric * 100.0 / j.booked_mem_byte), 1))::double precision
+        END AS avg_mem_utilized,
+        j.booked_mem_byte,
+        j.booked_mem_gbyte_display AS booked_mem_gbyte,
+        j.booked_walltime_sec,
+        j.booked_walltime_display,
+        j.status AS job_status,
+        j.status,
+        j.su_actual,
+        j.exit_status,
+        j.exit_reason,
+        j.end_t
+    FROM hpc_job j
+    JOIN hpc_user u ON u.uid = j.uid
+    LEFT JOIN hpc_psutil_log pl ON pl.jid = j.jid
+    GROUP BY
+        u.user_id, j.job_id, j.queue, j.job_name, j.project,
+        j.booked_mem_byte, j.booked_mem_gbyte_display,
+        j.booked_walltime_sec, j.booked_walltime_display, j.status,
+        j.su_actual, j.exit_status, j.exit_reason, j.end_t
+    ORDER BY user_id, job_id;
 
 -------------------------------------------
 -- Data Normalization (Developing)
@@ -662,7 +675,6 @@ SELECT
     u.user_id,
     pl.t AS log_time,
     
-    -- Per-job normalized metrics
     (pl.cpu_pct_sum / (pl.n_procs * 100.0)) AS cpu_efficiency_ratio,
     (pl.rss_bytes_sum::DOUBLE PRECISION / j.booked_mem_byte) AS mem_utilization_ratio,
     CASE 
@@ -670,7 +682,6 @@ SELECT
         ELSE NULL
     END AS walltime_utilization,
     
-    -- CPU load balance (std deviation across allowed cores)
     (
         SELECT STDDEV(lc.system_pct)
         FROM hpc_log_cpu lc
