@@ -185,6 +185,37 @@ export default function DashboardHome() {
   const [notifications, setNotifications] = React.useState([]);
   const [notificationsLoading, setNotificationsLoading] = React.useState(false);
   const [notificationsError, setNotificationsError] = React.useState(null);
+  const [jobFilters, setJobFilters] = React.useState({
+    jobId: '',
+    name: '',
+    queueProject: '',
+  });
+  const filtersActive = React.useMemo(() => {
+    return Object.values(jobFilters).some((value) => value.trim() !== '');
+  }, [jobFilters]);
+  const filteredRecentJobs = React.useMemo(() => {
+    const jobIdFilter = jobFilters.jobId.trim().toLowerCase();
+    const nameFilter = jobFilters.name.trim().toLowerCase();
+    const queueFilter = jobFilters.queueProject.trim().toLowerCase();
+
+    if (!jobIdFilter && !nameFilter && !queueFilter) {
+      return recentJobs;
+    }
+
+    return recentJobs.filter((job) => {
+      const idValue = (job.id ?? '').toString().toLowerCase();
+      const nameValue = (job.name ?? '').toString().toLowerCase();
+      const queueValue = (job.queueProject ?? '').toString().toLowerCase();
+
+      if (jobIdFilter && !idValue.includes(jobIdFilter)) return false;
+      if (nameFilter && !nameValue.includes(nameFilter)) return false;
+      if (queueFilter && !queueValue.includes(queueFilter)) return false;
+      return true;
+    });
+  }, [recentJobs, jobFilters]);
+  const clearJobFilters = React.useCallback(() => {
+    setJobFilters({ jobId: '', name: '', queueProject: '' });
+  }, []);
 
   // Live job store so SSE patches can merge into the same rows the table renders
   const jobsByIdRef = React.useRef(new Map());
@@ -299,9 +330,11 @@ export default function DashboardHome() {
 
     const prev = jobsByIdRef.current.get(normalized.id) || {};
     // Only overwrite keys that are present (undefined fields don’t blow away existing data)
-    const merged = { ...prev, ...Object.fromEntries(
-      Object.entries(normalized).filter(([, v]) => v !== undefined)
-    ) };
+    const merged = {
+      ...prev, ...Object.fromEntries(
+        Object.entries(normalized).filter(([, v]) => v !== undefined)
+      )
+    };
     merged._updated_at = Date.now(); // for sorting newest-first
 
     jobsByIdRef.current.set(normalized.id, merged);
@@ -464,7 +497,7 @@ export default function DashboardHome() {
     };
 
     const cleanupHandle = () => {
-      try { handle?.close?.(); } catch {}
+      try { handle?.close?.(); } catch { }
       handle = null;
       isConnectedRef.current = false;
     };
@@ -483,7 +516,7 @@ export default function DashboardHome() {
         onOpen: () => {
           isConnectedRef.current = true;
           // seed to catch up anything while away
-          refreshRecentJobs({ suppressLoading: true }).catch(() => {});
+          refreshRecentJobs({ suppressLoading: true }).catch(() => { });
         },
         onMessage: (msg) => {
           const card = (msg && msg.data) ? msg.data : msg;
@@ -702,6 +735,7 @@ export default function DashboardHome() {
     if (value.includes('queue')) return 'bg-yellow-500';
     return 'bg-purple-500';
   };
+  const tableColSpan = isAdmin ? 8 : 7;
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -947,6 +981,45 @@ export default function DashboardHome() {
             <h3 className="text-sm font-medium">Recent jobs</h3>
             <span className="text-xs text-gray-500">last 4</span>
           </div>
+          <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="grid w-full gap-3 md:grid-cols-3">
+              <input
+                type="search"
+                name="jobId"
+                value={jobFilters.jobId}
+                onChange={(event) => setJobFilters((prev) => ({ ...prev, jobId: event.target.value }))}
+                placeholder="Search Job ID"
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+              <input
+                type="search"
+                name="jobName"
+                value={jobFilters.name}
+                onChange={(event) => setJobFilters((prev) => ({ ...prev, name: event.target.value }))}
+                placeholder="Search name"
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+              <input
+                type="search"
+                name="queueProject"
+                value={jobFilters.queueProject}
+                onChange={(event) => setJobFilters((prev) => ({ ...prev, queueProject: event.target.value }))}
+                placeholder="Search queue or project"
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={clearJobFilters}
+              disabled={!filtersActive}
+              className={`shrink-0 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${filtersActive
+                  ? 'border-gray-300 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
+                  : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-gray-700/60 dark:bg-gray-800/60 dark:text-gray-500'
+                }`}
+            >
+              Clear filters
+            </button>
+          </div>
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead className="text-left text-gray-600 dark:text-gray-300">
@@ -964,22 +1037,26 @@ export default function DashboardHome() {
               <tbody>
                 {recentLoading ? (
                   <tr>
-                    <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center ...">Loading recent jobs…</td>
+                    <td colSpan={tableColSpan} className="py-6 text-center ...">Loading recent jobs…</td>
                   </tr>
                 ) : recentError ? (
                   <tr>
-                    <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center ...">{recentError}</td>
+                    <td colSpan={tableColSpan} className="py-6 text-center ...">{recentError}</td>
                   </tr>
                 ) : recentJobs.length === 0 ? (
                   <tr>
-                    <td colSpan={isAdmin ? 8 : 7} className="py-6 text-center ...">No jobs have been ingested yet.</td>
+                    <td colSpan={tableColSpan} className="py-6 text-center ...">No jobs have been ingested yet.</td>
+                  </tr>
+                ) : filteredRecentJobs.length === 0 ? (
+                  <tr>
+                    <td colSpan={tableColSpan} className="py-6 text-center ...">No jobs match the current filters.</td>
                   </tr>
                 ) : (
-                  recentJobs.map((job, idx) => {
+                  filteredRecentJobs.map((job, idx) => {
                     const hasId = Boolean(job.id);
                     const navigateToJob = () => {
                       if (!hasId) return;
-                      try { overviewCloseRef.current?.(); } catch {}
+                      try { overviewCloseRef.current?.(); } catch { }
                       window.location.href = `/job/${encodeURIComponent(job.id)}`;
                     };
                     const cpuColors = efficiencyColors(job.cpu);
