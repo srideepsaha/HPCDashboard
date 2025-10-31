@@ -55,11 +55,7 @@ function MetricLineChart({
   const sanitizedValues = [];
   for (let i = 0; i < rawValues.length; i += 1) {
     const current = rawValues[i];
-    if (typeof current === 'number') {
-      sanitizedValues.push(current);
-    } else {
-      sanitizedValues.push(i > 0 ? sanitizedValues[i - 1] : 0);
-    }
+    sanitizedValues.push(typeof current === 'number' ? current : (i > 0 ? sanitizedValues[i - 1] : 0));
   }
 
   const stepX = sanitizedValues.length > 1 ? innerW / (sanitizedValues.length - 1) : innerW;
@@ -72,57 +68,66 @@ function MetricLineChart({
       ? valueFormatter
       : (v) => `${Number(v).toFixed(1)}%`;
 
-  if (loading) {
-    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">Loading…</div>;
-  }
-
-  if (!hasData) {
-    return <div className="h-40 flex items-center justify-center text-sm text-gray-500 dark:text-gray-400">{emptyMessage}</div>;
-  }
-
+  // Always render axes + title. Only draw series when hasData === true.
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
-          {gradientStops.map(({ offset, color }) => (
-            <stop key={offset} offset={offset} stopColor={color} />
-          ))}
-        </linearGradient>
-      </defs>
+    <div className="relative w-full h-40">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
+            {gradientStops.map(({ offset, color }) => (
+              <stop key={offset} offset={offset} stopColor={color} />
+            ))}
+          </linearGradient>
+        </defs>
 
-      {yTicks.map((t) => (
-        <g key={t}>
-          <line x1={margin.left} y1={y(t)} x2={width - margin.right} y2={y(t)} stroke="currentColor" className="opacity-10" />
-          <text x={margin.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-current text-[10px] opacity-70">{t}</text>
-        </g>
-      ))}
+        {yTicks.map((t) => (
+          <g key={t}>
+            <line x1={margin.left} y1={y(t)} x2={width - margin.right} y2={y(t)} stroke="currentColor" className="opacity-10" />
+            <text x={margin.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-current text-[10px] opacity-70">{t}</text>
+          </g>
+        ))}
 
-      <line x1={margin.left} y1={height - margin.bottom} x2={width - margin.right} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
-      <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
+        <line x1={margin.left} y1={height - margin.bottom} x2={width - margin.right} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
+        <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
 
-      {labels.map((d, i) => (
-        <text key={`${d}-${i}`} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
-      ))}
+        {labels.map((d, i) => (
+          <text key={`${d}-${i}`} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
+        ))}
 
-      <polyline fill="none" stroke={`url(#${gradientId})`} strokeWidth="2.5" points={polylinePoints} />
+        {hasData && (
+          <>
+            <polyline fill="none" stroke={`url(#${gradientId})`} strokeWidth="2.5" points={polylinePoints} />
+            {sanitizedValues.map((v, i) => (
+              <g key={i}>
+                <circle cx={x(i)} cy={y(v)} r={2.5} fill={dotColor} />
+                {typeof rawValues[i] === 'number' && (
+                  <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
+                    {formatValue(rawValues[i])}
+                  </text>
+                )}
+              </g>
+            ))}
+          </>
+        )}
 
-      {sanitizedValues.map((v, i) => (
-        <g key={i}>
-          <circle cx={x(i)} cy={y(v)} r={2.5} fill={dotColor} />
-          {typeof rawValues[i] === 'number' && (
-            <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
-              {formatValue(rawValues[i])}
-            </text>
-          )}
-        </g>
-      ))}
+        <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">
+          {chartTitle}
+        </text>
+      </svg>
 
-      <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">
-        {chartTitle}
-      </text>
-    </svg>
+      {/* Subtle overlays */}
+      {!hasData && !loading && (
+        <div className="absolute inset-0 flex items-center justify-center text-[11px] text-gray-500 dark:text-gray-400">
+          {emptyMessage}
+        </div>
+      )}
+      {loading && (
+        <div className="absolute right-2 top-2 text-[11px] text-gray-400 dark:text-gray-500">Loading…</div>
+      )}
+    </div>
   );
 }
+
 
 function ProgressBar({ value, color = 'bg-blue-600' }) {
   const numeric = Number(value);
@@ -173,6 +178,33 @@ export default function DashboardHome() {
   });
   const [kpiLoading, setKpiLoading] = React.useState(true);
   const [kpiError, setKpiError] = React.useState(null);
+
+  const loadKpis = React.useCallback(async () => {
+    setKpiLoading(true);
+    setKpiError(null);
+    try {
+      const data = await fetchDashboardKpis();
+      const numberOrNull = (val) => {
+        const num = Number(val);
+        return Number.isFinite(num) ? num : null;
+      };
+      setKpiData({
+        totalJobs: numberOrNull(data?.total_jobs) ?? 0,
+        activeJobs: numberOrNull(data?.active_jobs) ?? 0,
+        avgCpuEfficiency: numberOrNull(data?.avg_cpu_efficiency),
+        avgMemoryUtilized: numberOrNull(data?.avg_memory_utilized),
+      });
+      // NEW: if backend says we have terminal jobs, enable charts now
+      if (Number(data?.total_jobs) > 0) {
+        setChartsEnabled(true);
+      }
+    } catch (err) {
+      setKpiError(err?.message || 'Failed to load dashboard metrics');
+    } finally {
+      setKpiLoading(false);
+    }
+  }, []);
+
   const [cpuSeries, setCpuSeries] = React.useState({ points: [], start: null, end: null });
   const [cpuLoading, setCpuLoading] = React.useState(true);
   const [cpuError, setCpuError] = React.useState(null);
@@ -224,6 +256,74 @@ export default function DashboardHome() {
   const isConnectedRef = React.useRef(false);    // truthy across BFCache
 
   const prevRowsJsonRef = React.useRef('[]');
+
+  // --- Live KPI helpers/refs ---
+
+  const statusBucket = (s) => {
+    const v = String(s || '').toLowerCase();
+    if (v.includes('active') || v.includes('running')) return 'active';
+    if (v.includes('queued') || v.includes('pending')) return 'queued';
+    if (v.includes('complete') || v.includes('success')) return 'completed';
+    if (v.includes('incomplete') || v.includes('fail') || v.includes('error')) return 'failed'; // treat as terminal-failed bucket
+    if (v.includes('deleted') || v.includes('cancel')) return 'closed';
+    return 'unknown';
+  };
+
+  const isTerminal = (b) => b === 'completed' || b === 'failed' || b === 'closed';
+
+  // ADD: infer active/completed/failed when job_status isn't on the card yet
+  const inferBucketFromCard = React.useCallback(function inferBucketFromCard(card) {
+    const s = statusBucket(card?.status || card?.job_status);
+    if (s !== 'unknown') return s;
+
+    // Treat frames that look like a running job as active
+    if (card?.event === 'job_start') return 'active';
+    if (card?.cpu_pct_sum != null) return 'active';
+    if (Array.isArray(card?.allowed_cpus) && card.allowed_cpus.length > 0) return 'active';
+
+    // Terminal if explicit exit_status present
+    if (card?.exit_status != null) {
+      return Number(card.exit_status) === 0 ? 'completed' : 'failed';
+    }
+    return 'unknown';
+  }, []);
+
+  // Last seen bucket for each job id
+  const lastBucketByIdRef = React.useRef(new Map());
+  // Whether we saw a job in active state during this session
+  const sawActiveRef = React.useRef(new Set());
+  // Whether we have already counted this job into Total jobs
+  const countedIntoTotalRef = React.useRef(new Set());
+
+  // --- Soft chart refresh (no spinner/flicker) ---
+  const softRefreshCharts = React.useCallback(async () => {
+    try {
+      const [cpu, mem] = await Promise.all([
+        fetchCpuEfficiencySeries(),
+        fetchMemoryUtilizationSeries(),
+      ]);
+
+      setCpuSeries((prev) => {
+        const next = {
+          points: Array.isArray(cpu?.points) ? cpu.points : [],
+          start: cpu?.start ?? null,
+          end: cpu?.end ?? null,
+        };
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
+
+      setMemorySeries((prev) => {
+        const next = {
+          points: Array.isArray(mem?.points) ? mem.points : [],
+          start: mem?.start ?? null,
+          end: mem?.end ?? null,
+        };
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
+    } catch {
+      // keep prior chart data on error
+    }
+  }, []);
 
   const deriveRowsFromMap = React.useCallback(() => {
     // newest first by our synthetic _updated_at, then by job id desc
@@ -319,7 +419,7 @@ export default function DashboardHome() {
       mem: asPercent(memRaw),
       wall: item.booked_walltime_display || item.booked_walltime || '—',
       // if we didn't have exit_status yet, fall back to backend status (often "active"/"queued")
-      status: derivedStatus ?? (item.job_status ? String(item.job_status) : 'Unknown'),
+      status: derivedStatus ?? (item.job_status != null ? String(item.job_status) : undefined),
     };
   }, []);
 
@@ -392,36 +492,11 @@ export default function DashboardHome() {
     }
   };
 
+  const [chartsEnabled, setChartsEnabled] = React.useState(false);
+
   React.useEffect(() => {
     let cancelled = false;
-
-    const loadKpis = async () => {
-      setKpiLoading(true);
-      setKpiError(null);
-      try {
-        const data = await fetchDashboardKpis();
-        if (cancelled) return;
-        const numberOrNull = (val) => {
-          const num = Number(val);
-          return Number.isFinite(num) ? num : null;
-        };
-        setKpiData({
-          totalJobs: numberOrNull(data?.total_jobs) ?? 0,
-          activeJobs: numberOrNull(data?.active_jobs) ?? 0,
-          avgCpuEfficiency: numberOrNull(data?.avg_cpu_efficiency),
-          avgMemoryUtilized: numberOrNull(data?.avg_memory_utilized),
-        });
-      } catch (err) {
-        if (!cancelled) {
-          setKpiError(err?.message || 'Failed to load dashboard metrics');
-        }
-      } finally {
-        if (!cancelled) {
-          setKpiLoading(false);
-        }
-      }
-    };
-
+    loadKpis();
     const loadCpu = async () => {
       setCpuLoading(true);
       setCpuError(null);
@@ -466,14 +541,15 @@ export default function DashboardHome() {
       }
     };
 
-    loadKpis();
-    loadCpu();
-    loadMemory();
+     if (chartsEnabled) {
+       loadCpu();
+       loadMemory();
+     }
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadKpis, chartsEnabled]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -510,19 +586,134 @@ export default function DashboardHome() {
       }, delay);
     };
 
+    // inside React.useEffect(() => { ... }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs, loadKpis, softRefreshCharts])
     const connect = () => {
       cleanupHandle();
       handle = openJobsOverviewStream({
-        onOpen: () => {
+        onOpen: async () => {
           isConnectedRef.current = true;
-          // seed to catch up anything while away
-          refreshRecentJobs({ suppressLoading: true }).catch(() => { });
+
+          // reset local transition bookkeeping to avoid double counts after a reconnect / bfcache return
+          lastBucketByIdRef.current.clear();
+          sawActiveRef.current.clear();
+          countedIntoTotalRef.current.clear();
+
+          // snap back to server truth for list & KPIs
+          await Promise.all([
+            refreshRecentJobs({ suppressLoading: true }).catch(() => {}),
+            loadKpis().catch(() => {}),
+          ]);
+
+          // Seed baseline from the current table snapshot
+          for (const r of jobsByIdRef.current.values()) {
+            const b = statusBucket(r.status);
+            lastBucketByIdRef.current.set(r.id, b);
+            if (b === 'active') sawActiveRef.current.add(r.id);
+          }
+
+          // If any job is already terminal when we connect, enable charts now.
+          if ([...jobsByIdRef.current.values()].some(r => isTerminal(statusBucket(r.status)))) {
+            setChartsEnabled(true);
+          }
+
         },
+
         onMessage: (msg) => {
           const card = (msg && msg.data) ? msg.data : msg;
           applyOverviewCard(card);
           if (!closed) setRowsIfChanged();
+
+          try {
+            const id = String(card?.job_id || card?.jobid || '');
+            if (!id) return;
+
+          // Use smarter inference for frames that don't include job_status
+          const newB = inferBucketFromCard(card);
+          const prevB = lastBucketByIdRef.current.get(id);
+
+          // Establish baseline for unseen job ids (first sighting)
+          if (prevB === undefined) {
+            lastBucketByIdRef.current.set(id, newB);
+
+            // If the very first frame we ever see for this job is ACTIVE,
+            // bump activeJobs immediately so the KPI reflects reality even if /jobs or /kpis lag.
+            if (newB === 'active' && !sawActiveRef.current.has(id)) {
+              sawActiveRef.current.add(id);
+              setKpiData(prev => ({
+                ...prev,
+                activeJobs: Number(prev.activeJobs || 0) + 1,
+              }));
+            }
+
+            // Cold-start edge case: first frame is already terminal
+            if (isTerminal(newB) && !countedIntoTotalRef.current.has(id)) {
+              countedIntoTotalRef.current.add(id);
+
+              // If we had seen this job active, decrement the local active count
+              if (sawActiveRef.current.has(id)) {
+                setKpiData(prev => ({
+                  ...prev,
+                  activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
+                }));
+              }
+
+              // Turn charts on and refresh from backend truth (terminal-only totals)
+              setChartsEnabled(true);
+              loadKpis().catch(() => {});
+              softRefreshCharts();
+            }
+
+            return;
+          }
+
+          const nowTerminal = isTerminal(newB);
+          const wasActive = prevB === 'active';
+
+          // Increment on first sighting of active (prevB may be undefined)
+          if (newB === 'active' && prevB !== 'active') {
+            sawActiveRef.current.add(id);
+            setKpiData((prev) => ({
+              ...prev,
+              activeJobs: Number(prev.activeJobs || 0) + 1,
+            }));
+          }
+
+          // Decrement when leaving active into a non-terminal state
+          if (prevB !== undefined && wasActive && newB !== 'active' && !nowTerminal) {
+            setKpiData((prev) => ({
+              ...prev,
+              activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
+            }));
+          }
+
+          // Handle terminal transitions
+          if (prevB !== undefined && nowTerminal && prevB !== newB) {
+            if (!countedIntoTotalRef.current.has(id)) {
+              countedIntoTotalRef.current.add(id);
+            }
+
+            if (wasActive || sawActiveRef.current.has(id)) {
+              setKpiData(prev => ({
+                ...prev,
+                activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
+              }));
+            }
+
+            // Enable charts (if not already) and refresh KPIs/charts from backend
+            setChartsEnabled(true);
+            loadKpis().catch(() => {});
+            softRefreshCharts();
+          }
+
+          if (prevB !== newB) {
+            lastBucketByIdRef.current.set(id, newB);
+          }
+
+          } catch {
+            /* ignore per-event issues */
+          }
         },
+
         onError: (err) => {
           console.warn('overview SSE error:', err?.message || err);
           isConnectedRef.current = false;
@@ -573,7 +764,7 @@ export default function DashboardHome() {
       window.removeEventListener('pagehide', onPageHide);
       cleanupHandle();
     };
-  }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs]);
+  }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs, loadKpis, softRefreshCharts, inferBucketFromCard]);
 
 
 
@@ -730,7 +921,7 @@ export default function DashboardHome() {
   const notificationAccent = (status) => {
     const value = (status || '').toLowerCase();
     if (value.includes('complete') || value.includes('success')) return 'bg-green-500';
-    if (value.includes('fail') || value.includes('error')) return 'bg-red-500';
+    if (value.includes('incomplete') || value.includes('fail') || value.includes('error')) return 'bg-red-500';
     if (value.includes('active') || value.includes('running')) return 'bg-blue-500';
     if (value.includes('queue')) return 'bg-yellow-500';
     return 'bg-purple-500';
@@ -929,7 +1120,7 @@ export default function DashboardHome() {
             <div className="mt-3">
               <MetricLineChart
                 points={cpuSeries.points}
-                loading={cpuLoading}
+                loading={chartsEnabled ? cpuLoading : false}
                 valueKey="avg_cpu_efficiency"
                 chartTitle="CPU efficiency (%)"
                 gradientId="cpuStroke"
@@ -957,7 +1148,7 @@ export default function DashboardHome() {
             <div className="mt-3">
               <MetricLineChart
                 points={memorySeries.points}
-                loading={memoryLoading}
+                loading={chartsEnabled ? memoryLoading : false}
                 valueKey="avg_memory_utilized"
                 chartTitle="Memory utilized (%)"
                 gradientId="memoryStroke"
@@ -1065,14 +1256,15 @@ export default function DashboardHome() {
                     const statusLabel = job.status || 'Unknown';
                     const statusLower = statusLabel.toLowerCase();
                     let statusClasses = 'bg-gray-200 text-gray-700 dark:bg-gray-700/60 dark:text-gray-200';
-                    if (statusLower.includes('complete')) {
+
+                    if (statusLower.includes('complete') || statusLower.includes('success')) {
                       statusClasses = 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200';
                     } else if (statusLower.includes('active') || statusLower.includes('running')) {
                       statusClasses = 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200';
-                    } else if (statusLower.includes('fail') || statusLower.includes('error')) {
-                      statusClasses = 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200';
-                    } else if (statusLower.includes('incomplete') || statusLower.includes('queued')) {
+                    } else if (statusLower.includes('queued')) {
                       statusClasses = 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-200';
+                    } else if (statusLower.includes('incomplete') || statusLower.includes('fail') || statusLower.includes('error')) {
+                      statusClasses = 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200';
                     }
                     return (
                       <tr
@@ -1139,3 +1331,4 @@ export default function DashboardHome() {
     </div>
   );
 }
+

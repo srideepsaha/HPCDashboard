@@ -649,32 +649,40 @@ def jobs_kpis(credentials=Depends(clerk_auth_guard) if clerk_auth_guard else Non
             JOIN hpc_user u ON u.uid = j.uid
             {where_clause}
         ),
+        terminal_jobs AS (
+            -- terminal = completed OR incomplete (optionally include deleted if you want)
+            SELECT job_id
+            FROM scoped_jobs
+            WHERE status IN ('completed','incomplete')
+            -- OR: WHERE status IN ('completed','incomplete','deleted')
+        ),
         per_job_metrics AS (
             SELECT
                 jd.job_id,
                 AVG(
                     CASE
-                        WHEN cardinality(jd.allowed_cpus) > 0 THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+                        WHEN cardinality(jd.allowed_cpus) > 0
+                        THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
                     END
                 ) AS avg_cpu_pct,
                 AVG(
                     CASE
-                        WHEN jd.booked_mem_bytes > 0 THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
+                        WHEN jd.booked_mem_bytes > 0
+                        THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
                     END
                 ) AS avg_mem_pct
             FROM vw_job_detail jd
-            JOIN scoped_jobs sj ON sj.job_id = jd.job_id
+            JOIN terminal_jobs tj ON tj.job_id = jd.job_id
             GROUP BY jd.job_id
         )
         SELECT
-            COUNT(*)::BIGINT AS total_jobs,
+            COUNT(*) FILTER (WHERE sj.status IN ('completed','incomplete'))::BIGINT AS total_jobs,
             COUNT(*) FILTER (WHERE sj.status = 'active')::BIGINT AS active_jobs,
             AVG(pjm.avg_cpu_pct) AS avg_cpu_efficiency,
             AVG(pjm.avg_mem_pct) AS avg_mem_utilized
         FROM scoped_jobs sj
         LEFT JOIN per_job_metrics pjm ON pjm.job_id = sj.job_id;
     """
-
     rows = fetch_sql(query, tuple(params))
     row = rows[0] if rows else {}
 
