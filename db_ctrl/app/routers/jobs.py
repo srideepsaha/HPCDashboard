@@ -570,7 +570,7 @@ def jobs_overview(
                 AVG(
                     CASE
                         WHEN cardinality(jd.allowed_cpus) > 0
-                        THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+                        THEN LEAST(GREATEST(jd.system_cpu_efficiency * 100, 0), 100)
                     END
                 ) AS avg_cpu_pct,
                 AVG(
@@ -662,7 +662,7 @@ def jobs_kpis(credentials=Depends(clerk_auth_guard) if clerk_auth_guard else Non
                 AVG(
                     CASE
                         WHEN cardinality(jd.allowed_cpus) > 0
-                        THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+                        THEN LEAST(GREATEST(jd.system_cpu_efficiency * 100, 0), 100)
                     END
                 ) AS avg_cpu_pct,
                 AVG(
@@ -795,7 +795,7 @@ def jobs_cpu_efficiency(
                 date_trunc('day', jd.t) AS day_bucket,
                 CASE
                     WHEN cardinality(jd.allowed_cpus) > 0
-                    THEN LEAST(GREATEST(jd.cpu_pct_sum / cardinality(jd.allowed_cpus), 0), 100)
+                    THEN LEAST(GREATEST(jd.system_cpu_efficiency * 100, 0), 100)
                 END AS cpu_pct
             FROM vw_job_detail jd
             JOIN scoped_jobs sj ON sj.job_id = jd.job_id
