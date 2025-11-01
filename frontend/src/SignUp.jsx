@@ -89,7 +89,7 @@ export default function SignUp() {
 
         // NEW: get a token and ping backend
         try {
-          const token = await getToken({ template: 'Authentication' }); // use your template name
+          const token = await getToken({ template: 'Authentication', skipCache: true }); // use your template name
           if (token) {
             await fetch('/api/auth-test', {
               method: 'GET',

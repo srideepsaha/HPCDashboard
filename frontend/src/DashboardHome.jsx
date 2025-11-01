@@ -150,7 +150,7 @@ export default function DashboardHome() {
     let cancelled = false;
     (async () => {
       try {
-        const token = await getToken({ template: 'Authentication' });
+        const token = await getToken({ template: 'Authentication', skipCache: true });
         const res = await fetch(`${API_BASE}/whoami`, {
           headers: { Authorization: `Bearer ${token}` },
         });

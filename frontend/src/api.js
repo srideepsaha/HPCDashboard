@@ -16,7 +16,7 @@ function getClerk() {
 async function authHeader() {
   const clerk = getClerk();
   try {
-    const token = await clerk?.session?.getToken({ template: "Authentication" });
+    const token = await clerk?.session?.getToken({ template: "Authentication", skipCache: true });
     return token ? { Authorization: `Bearer ${token}` } : {};
   } catch {
     return {};

@@ -64,7 +64,7 @@ export default function SignIn() {
 
         // NEW: get a Clerk session JWT and send it to backend
         try {
-          const token = await getToken({ template: "Authentication" }); // or getToken({ template: 'fastapi' }) if you use a JWT template
+          const token = await getToken({ template: "Authentication", skipCache: true }); // or getToken({ template: 'fastapi' }) if you use a JWT template
           if (token) {
             await fetch('/api/auth-test', {
               method: 'GET',
