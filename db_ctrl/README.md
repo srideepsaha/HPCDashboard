@@ -233,3 +233,254 @@ Timeseries for charts.
   "detail": "Job not found or not authorised"
 }
 ```
+
+# ###### User Dashboard  (auth required)
+
+#### GET /profile — user profile (dashboard + recent metrics)
+
+**Response (200 OK)**:
+```json
+{
+  "dashboard": {
+    "user_id": "mmctest",
+    "title": "Mr.",
+    "full_name": "Mmc  Test",
+    "email": "mmctest@gmail.com",
+    "organisation": "UNSW",
+    "department": "CSE",
+    "position": "Student",
+    "orcid": "NA",
+    "member_since": "2025-10-30",
+    "last_login": null,
+    "bio": "mmctest is a member of the Bread team.",
+    "preferred_queue": "NA",
+    "research_interests": [
+      null
+    ],
+    "recent_activity": null,
+    "recent_notification": null
+  },
+  "summary": {
+    "user_id": "mmctest",
+    "total_jobs": 0,
+    "active_jobs": 0,
+    "avg_cpu_efficiency": null,
+    "avg_mem_utilized": null
+  },
+  "metrics_last7d": {
+    "cpu_efficiency": [],
+    "mem_utilization": []
+  },
+  "interests": []
+}
+```
+
+#### PUT /profile / PATCH /profile — create or update user profile
+
+**Request body**:
+```json
+{
+  "title": "string",
+  "firstname": "string",
+  "middlename": "string",
+  "lastname": "string",
+  "email": "string",
+  "organisation": "string",
+  "department": "string",
+  "position": "string",
+  "orcid": "string",
+  "bio": "string",
+  "preferred_queue": "string"
+}
+```
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok",
+  "user_id": "mmctest",
+  "profile": {
+    "dashboard": {
+      "user_id": "mmctest",
+      "title": "Mr.",
+      "full_name": "Mmc  Test",
+      "email": "mmctest@gmail.com",
+      "organisation": "UNSW",
+      "department": "CSE",
+      "position": "Student",
+      "orcid": "NA",
+      "member_since": "2025-10-30",
+      "last_login": null,
+      "bio": "mmctest is a member of the Bread team.",
+      "preferred_queue": "NA",
+      "research_interests": [
+        null
+      ],
+      "recent_activity": null,
+      "recent_notification": null
+    },
+    "summary": {
+      "user_id": "mmctest",
+      "total_jobs": 0,
+      "active_jobs": 0,
+      "avg_cpu_efficiency": null,
+      "avg_mem_utilized": null
+    },
+    "metrics_last7d": {
+      "cpu_efficiency": [],
+      "mem_utilization": []
+    },
+    "interests": []
+  }
+}
+```
+
+#### POST /profile/interests — add interests
+
+**Request body**:
+```json
+{
+  "interests": [
+    "string"
+  ]
+}
+```
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok",
+  "user_id": "mmctest",
+  "interests": [
+    "interest 1",
+    "interest 2"
+  ]
+}
+```
+
+#### DELETE /profile/interests/{interest} — remove one interest
+
+**Parameters**:
+interest (string)
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok",
+  "user_id": "mmctest",
+  "removed": "interest 1"
+}
+```
+
+#### GET /profile/notifications — get user notifications
+
+**Parameters**:
+only_unread (boolean)
+limit (integer)
+
+**Response (200 OK)**:
+```json
+{
+  "items": [
+    {
+      "notification_id": 8,
+      "uid": 5,
+      "message": "mmcTest notification message 1",
+      "related_id": null,
+      "created_at": "2025-11-02T05:40:55.247359",
+      "read": false
+    }
+  ],
+  "count": 1
+}
+```
+
+#### POST /profile/notifications — create a notification
+
+**Request body**:
+```json
+{
+  "message": "string",
+  "job_id": "string"
+}
+```
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok"
+}
+```
+
+#### POST /profile/notifications/mark-read — mark notifications read by ids
+
+**Request body**:
+```json
+{
+  "ids": [
+    0
+  ],
+  "all": false
+}
+```
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok",
+  "updated": 1
+}
+```
+
+#### DELETE /profile/notifications/{notification_id} — delete one of user notifications
+
+**Parameters**:
+notification_id (integer)
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok",
+  "deleted_id": 8
+}
+```
+
+#### GET /profile/activity — recent activity feed
+
+**Parameters**:
+limit (integer)
+
+**Response (200 OK)**:
+```json
+{
+  "items": [
+    {
+      "activity_id": 3,
+      "uid": 5,
+      "activity_type": "mmcTest activity 1",
+      "related_id": null,
+      "activity_time": "2025-11-02T05:53:16.236250"
+    }
+  ],
+  "count": 1
+}
+```
+
+#### POST /profile/activity — record one activity
+
+**Request body**:
+```json
+{
+  "activity_type": "string"
+}
+```
+
+**Response (200 OK)**:
+```json
+{
+  "status": "ok",
+  "user_id": "mmctest",
+  "activity_type": "mmcTest activity 1"
+}
+```
+

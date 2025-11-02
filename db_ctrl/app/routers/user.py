@@ -3,9 +3,7 @@ from typing import Optional, List, Dict, Any, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Body, Query, Path
 from pydantic import BaseModel, Field
 from ..storage import fetch_json_rows, execute_sql, fetch_sql
-from app.auth import clerk_auth_guard, _is_admin, _identity
-from datetime import datetime, timezone, date, timedelta
-import os
+from app.auth import clerk_auth_guard, _identity
 
 router = APIRouter(prefix="", tags=["user"])
 
