@@ -729,6 +729,13 @@ export default function DashboardHome() {
       isConnectedRef.current = false;
     };
 
+    window.addEventListener('focus', () => {
+      if (!isConnectedRef.current) {
+        console.info('Window focus — reconnecting live stream');
+        connect();
+      }
+    });
+
     // initial connect
     connect();
 

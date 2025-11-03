@@ -13,20 +13,33 @@ function getClerk() {
   return typeof window !== "undefined" ? window.Clerk : undefined;
 }
 
-async function authHeader() {
+async function authHeader(forceRefresh = false) {
   const clerk = getClerk();
   try {
-    const token = await clerk?.session?.getToken({ template: "Authentication", skipCache: true });
+    const token = await clerk?.session?.getToken({
+      template: "Authentication",
+      skipCache: forceRefresh, // <-- optionally force refresh
+    });
     return token ? { Authorization: `Bearer ${token}` } : {};
-  } catch {
+  } catch (err) {
+    console.warn("authHeader() failed:", err);
     return {};
   }
 }
 
 async function fetchWithAuth(url, options = {}) {
-  const hdr = await authHeader();
-  const headers = { ...(options.headers || {}), ...hdr };
-  return fetch(url, { ...options, headers });
+  // normal request with cached token
+  let hdr = await authHeader();
+  let res = await fetch(url, { ...options, headers: { ...(options.headers || {}), ...hdr } });
+
+  // if token expired (403), try once more with a fresh token
+  if (res.status === 403) {
+    console.warn(`[fetchWithAuth] 403 on ${url} — retrying with fresh token...`);
+    hdr = await authHeader(true); // force refresh
+    res = await fetch(url, { ...options, headers: { ...(options.headers || {}), ...hdr } });
+  }
+
+  return res;
 }
 
 /* ---------------- SSE via fetch (so we can send Bearer) ---------------- */

@@ -26,7 +26,7 @@ export function openSSE(url, { onOpen, onMessage, onError } = {}) {
   let reconnectTimer = null;
   let lastEventId = null;
 
-  const HEARTBEAT_TIMEOUT_MS = 60_000; // if nothing arrives for a minute, reconnect
+  const HEARTBEAT_TIMEOUT_MS = 30000; // if nothing arrives for a minute, reconnect
   let heartbeatTimer = null;
 
   const clearTimers = () => {
@@ -203,6 +203,17 @@ export function openSSE(url, { onOpen, onMessage, onError } = {}) {
 
   // Kick off initial connection (async), but return a sync handle now.
   connect(0);
+
+    // NEW: Reconnect automatically when tab becomes visible again
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && !aborted) {
+        console.info("Tab visible again — reconnecting SSE");
+        safelyAbort(); // close old one
+        connect(0);    // restart stream
+      }
+    });
+  }
 
   return {
     close() {

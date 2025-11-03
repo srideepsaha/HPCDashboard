@@ -7,13 +7,22 @@ import Profile from './Profile';
 import JobDetails from './JobDetails';
 import './App.css';
 
-import { useClerk, SignedIn, SignedOut, RedirectToSignIn } from '@clerk/clerk-react';
+import { useClerk, RedirectToSignIn } from '@clerk/clerk-react';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import { API_BASE } from './api';
 
 import JobToasts from './components/JobToasts';
 import { useJobNotifications } from './hooks/useJobNotifications';
 
+/* ------------------- AuthReady wrapper ------------------- */
+function AuthReady({ children }) {
+  const { isLoaded, isSignedIn } = useUser();
+  if (!isLoaded) return <div style={{ padding: 24 }}>Loading authentication…</div>;
+  if (!isSignedIn) return <RedirectToSignIn signInUrl="/signin" />;
+  return <>{children}</>;
+}
+
+/* ------------------- TestAuthButton ------------------- */
 function TestAuthButton() {
   const { getToken } = useAuth();
   const [username, setUsername] = React.useState(null);
@@ -51,6 +60,7 @@ function TestAuthButton() {
   );
 }
 
+/* ------------------- SignedInUsername ------------------- */
 function SignedInUsername() {
   const { user } = useUser();
   if (!user) return null;
@@ -67,12 +77,16 @@ function SignedInUsername() {
   );
 }
 
+/* ------------------- Main App ------------------- */
 function App() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const { signOut } = useClerk();
+  const { isLoaded, isSignedIn } = useUser();
 
-  // --- Job notifications (overview SSE stream) ---
-  const { events, dismiss /*, dismissAll*/ } = useJobNotifications();
+  // ✅ Always call the hook — conditionally use its data instead
+  const jobNotifications = useJobNotifications();
+  const events = isLoaded && isSignedIn ? jobNotifications.events : [];
+  const dismiss = isLoaded && isSignedIn ? jobNotifications.dismiss : () => {};
 
   // Ask for native Notification permission once (optional)
   React.useEffect(() => {
@@ -84,48 +98,36 @@ function App() {
   if (path === '/signup') return <SignUp />;
   if (path === '/signin') return <SignIn />;
 
-  if (path === '/dashboard') return (
-    <>
-      <SignedIn>
+  if (path === '/dashboard')
+    return (
+      <AuthReady>
         <DashboardHome />
-        {/* Toasts float above dashboard */}
         <JobToasts items={events} onDismiss={dismiss} />
-      </SignedIn>
-      <SignedOut>
-        <RedirectToSignIn signInUrl="/signin" />
-      </SignedOut>
-    </>
-  );
+      </AuthReady>
+    );
 
-  if (path === '/profile') return (
-    <>
-      <SignedIn>
+  if (path === '/profile')
+    return (
+      <AuthReady>
         <Profile />
         <JobToasts items={events} onDismiss={dismiss} />
-      </SignedIn>
-      <SignedOut>
-        <RedirectToSignIn signInUrl="/signin" />
-      </SignedOut>
-    </>
-  );
-
-  if (path.startsWith('/job/')) {
-    return (
-      <>
-        <SignedIn>
-          <JobDetails />
-          {/* Keep toasts visible on job page too */}
-          <JobToasts items={events} onDismiss={dismiss} />
-        </SignedIn>
-        <SignedOut>
-          <RedirectToSignIn signInUrl="/signin" />
-        </SignedOut>
-      </>
+      </AuthReady>
     );
-  }
 
-  const handleSignIn = () => { window.location.href = '/signin'; };
-  const handleSignUp = () => { window.location.href = '/signup'; };
+  if (path.startsWith('/job/'))
+    return (
+      <AuthReady>
+        <JobDetails />
+        <JobToasts items={events} onDismiss={dismiss} />
+      </AuthReady>
+    );
+
+  const handleSignIn = () => {
+    window.location.href = '/signin';
+  };
+  const handleSignUp = () => {
+    window.location.href = '/signup';
+  };
   const handleSignOut = async () => {
     try {
       await signOut();
@@ -148,7 +150,7 @@ function App() {
           </header>
 
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
-            <SignedIn>
+            {isSignedIn && (
               <button
                 type="button"
                 onClick={handleSignOut}
@@ -156,7 +158,7 @@ function App() {
               >
                 Sign Out
               </button>
-            </SignedIn>
+            )}
 
             <button
               type="button"
@@ -174,12 +176,12 @@ function App() {
             </button>
           </div>
 
-          <SignedIn>
+          {isSignedIn && (
             <div className="mt-6 text-center">
               <TestAuthButton />
               <SignedInUsername />
             </div>
-          </SignedIn>
+          )}
 
           <footer className="mt-8 text-center">
             <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -189,7 +191,6 @@ function App() {
         </div>
       </section>
 
-      {/* Toasts visible on the landing page as well */}
       <JobToasts items={events} onDismiss={dismiss} />
     </main>
   );
