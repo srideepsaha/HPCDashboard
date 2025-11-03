@@ -62,7 +62,9 @@ async def bulk_insert(request: Request):
     except Exception:
         try:
             lines = raw_body.decode("utf-8", errors="ignore").strip().splitlines()
-            payload = [json.loads(line) for line in lines if line.strip()]
+            parsed_lines = [json.loads(line) for line in lines if line.strip()]
+            # Filter out event markers (job_start, job_end)
+            payload = [obj for obj in parsed_lines if not obj.get("event")]
         except Exception as e:
             raise HTTPException(400, f"Invalid JSON or NDJSON format: {str(e)}")
  
