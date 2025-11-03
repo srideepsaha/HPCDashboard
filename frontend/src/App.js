@@ -4,6 +4,7 @@ import SignIn from './SignIn';
 import DashboardHome from './DashboardHome';
 import Profile from './Profile';
 import JobDetails from './JobDetails';
+import Documentation from './Documentation';
 import './App.css';
 
 function App() {
@@ -20,6 +21,9 @@ function App() {
   }
   if (path === '/profile') {
     return <Profile />;
+  }
+  if (path === '/documentation') {
+    return <Documentation />;
   }
   if (path.startsWith('/job/')) {
     return <JobDetails />;
