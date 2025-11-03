@@ -17,7 +17,15 @@ import { useJobNotifications } from './hooks/useJobNotifications';
 /* ------------------- AuthReady wrapper ------------------- */
 function AuthReady({ children }) {
   const { isLoaded, isSignedIn } = useUser();
-  if (!isLoaded) return <div style={{ padding: 24 }}>Loading authentication…</div>;
+
+  if (!isLoaded)
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-300">
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-t-transparent border-blue-600 dark:border-blue-400 mb-4"></div>
+        <p className="text-sm font-medium animate-pulse">Authenticating your session…</p>
+      </div>
+    );
+
   if (!isSignedIn) return <RedirectToSignIn signInUrl="/signin" />;
   return <>{children}</>;
 }
@@ -83,7 +91,7 @@ function App() {
   const { signOut } = useClerk();
   const { isLoaded, isSignedIn } = useUser();
 
-  // ✅ Always call the hook — conditionally use its data instead
+  // Always call the hook — conditionally use its data instead
   const jobNotifications = useJobNotifications();
   const events = isLoaded && isSignedIn ? jobNotifications.events : [];
   const dismiss = isLoaded && isSignedIn ? jobNotifications.dismiss : () => {};
