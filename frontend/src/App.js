@@ -15,18 +15,102 @@ import JobToasts from './components/JobToasts';
 import { useJobNotifications } from './hooks/useJobNotifications';
 
 /* ------------------- AuthReady wrapper ------------------- */
+// src/App.js (replace your current AuthReady with this)
 function AuthReady({ children }) {
-  const { isLoaded, isSignedIn } = useUser();
+  const { isLoaded: clerkLoaded, isSignedIn, getToken } = useAuth();
+  const { signOut } = useClerk();
 
-  if (!isLoaded)
+  const [state, setState] = React.useState({
+    status: 'loading', // "loading" | "signedout" | "error" | "ready"
+    msg: null,
+  });
+
+  const run = React.useCallback(async () => {
+    try {
+      if (!clerkLoaded) return; // wait for Clerk SDK
+      if (!isSignedIn) {
+        setState({ status: 'signedout', msg: null });
+        return;
+      }
+
+      // fresh token (avoid races)
+      const token = await getToken({ template: 'Authentication', skipCache: true });
+      if (!token) throw new Error('No token from Clerk');
+
+      // prove backend accepts it
+      const res = await fetch(`${API_BASE}/whoami`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      // retry once on 401/403 with a new token (super defensive)
+      if (res.status === 401 || res.status === 403) {
+        const retryToken = await getToken({ template: 'Authentication', skipCache: true });
+        const retryRes = await fetch(`${API_BASE}/whoami`, {
+          headers: { Authorization: `Bearer ${retryToken}` },
+        });
+        if (!retryRes.ok) {
+          const txt = await retryRes.text().catch(() => '');
+          throw new Error(`/whoami failed: ${retryRes.status}${txt ? ` — ${txt}` : ''}`);
+        }
+      } else if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        throw new Error(`/whoami failed: ${res.status}${txt ? ` — ${txt}` : ''}`);
+      }
+
+      setState({ status: 'ready', msg: null });
+    } catch (e) {
+      setState({ status: 'error', msg: e?.message || 'Authentication failed' });
+    }
+  }, [clerkLoaded, isSignedIn, getToken]);
+
+  React.useEffect(() => {
+    run();
+  }, [run]);
+
+  if (state.status === 'loading') {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-300">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-t-transparent border-blue-600 dark:border-blue-400 mb-4"></div>
-        <p className="text-sm font-medium animate-pulse">Authenticating your session…</p>
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-t-transparent border-blue-600 dark:border-blue-400 mb-4" />
+        <p className="text-sm font-medium animate-pulse">
+          Authenticating your session…
+        </p>
       </div>
     );
+  }
 
-  if (!isSignedIn) return <RedirectToSignIn signInUrl="/signin" />;
+  if (state.status === 'signedout') {
+    return <RedirectToSignIn signInUrl="/signin" />;
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-gray-50 dark:bg-gray-900 text-red-600 dark:text-red-400">
+        <p className="mb-4 text-sm">Authentication error: {state.msg}</p>
+        <div className="flex gap-2">
+          <button
+            onClick={run}
+            className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
+          >
+            Retry
+          </button>
+          <button
+            onClick={async () => {
+              try {
+                await signOut();
+              } finally {
+                window.location.href = '/signin';
+              }
+            }}
+            className="px-4 py-2 rounded-md border border-gray-300 bg-white hover:bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ready
   return <>{children}</>;
 }
 

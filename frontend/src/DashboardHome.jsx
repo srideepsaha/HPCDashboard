@@ -11,7 +11,7 @@ import {
 } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
-import { useClerk, useAuth } from '@clerk/clerk-react';
+import { useClerk, useAuth, useUser } from '@clerk/clerk-react';
 
 // Mock user and data
 const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
@@ -142,8 +142,31 @@ function ProgressBar({ value, color = 'bg-blue-600' }) {
 
 export default function DashboardHome() {
   const { getToken } = useAuth();
+  const { user } = useUser();
   const [showNotifications, setShowNotifications] = React.useState(false);
   const [isAdmin, setIsAdmin] = React.useState(false);
+
+  const firstName = user?.firstName || '';
+  const lastName  = user?.lastName  || '';
+  const displayName =
+    (firstName || lastName)
+      ? `${firstName} ${lastName}`.trim()
+      : (user?.username ||
+         user?.primaryEmailAddress?.emailAddress ||
+         user?.id);
+
+  const initials = (firstName || lastName)
+    ? `${firstName?.[0] || ''}${lastName?.[0] || ''}`.toUpperCase()
+    : (displayName?.slice(0, 2) || 'U');
+
+  const lastLoginText = (() => {
+    try {
+      const d = user?.lastSignInAt ? new Date(user.lastSignInAt) : null;
+      return d ? d.toLocaleString() : '—';
+    } catch {
+      return '—';
+    }
+  })();
 
   // Ask backend if current user is admin (source of truth)
   React.useEffect(() => {
@@ -1072,21 +1095,27 @@ export default function DashboardHome() {
             <button
               onClick={() => window.location.href = '/profile'}
               className="w-8 h-8 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-sm font-medium hover:bg-blue-700 transition-colors"
-              title={`${mockUser.name} (Last login: ${mockUser.lastLogin})`}
+              title={`${displayName} (Last login: ${lastLoginText})`}
             >
-              <img
-                src="/photo_Sam.jpeg"
-                alt="Dr Sam Green"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                  e.target.nextSibling.style.display = 'flex';
-                }}
-              />
-              <div className="w-full h-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium" style={{ display: 'none' }}>
-                {mockUser.initials}
+              {user?.imageUrl ? (
+                <img
+                  src={user.imageUrl}
+                  alt={displayName}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    // fall back to initials if avatar fails
+                    e.currentTarget.style.display = 'none';
+                    e.currentTarget.nextElementSibling?.classList?.remove('hidden');
+                  }}
+                />
+              ) : null}
+              <div
+                className={`w-full h-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium ${user?.imageUrl ? 'hidden' : ''}`}
+              >
+                {initials}
               </div>
             </button>
+
           </div>
         </div>
       </nav>
@@ -1095,8 +1124,8 @@ export default function DashboardHome() {
         {/* Welcome */}
         <section className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl sm:text-2xl font-semibold">Welcome back, {mockUser.name}</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-300">Last login: {mockUser.lastLogin}</p>
+            <h2 className="text-xl sm:text-2xl font-semibold">Welcome back, {displayName}</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-300">Last login: {lastLoginText}</p>
           </div>
         </section>
 
