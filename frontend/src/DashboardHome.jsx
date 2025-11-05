@@ -286,8 +286,8 @@ export default function DashboardHome() {
     const v = String(s || '').toLowerCase();
     if (v.includes('active') || v.includes('running')) return 'active';
     if (v.includes('queued') || v.includes('pending')) return 'queued';
-    if (v.includes('complete') || v.includes('success')) return 'completed';
     if (v.includes('incomplete') || v.includes('fail') || v.includes('error')) return 'failed'; // treat as terminal-failed bucket
+    if (v.includes('complete') || v.includes('success')) return 'completed';
     if (v.includes('deleted') || v.includes('cancel')) return 'closed';
     return 'unknown';
   };
@@ -509,7 +509,6 @@ export default function DashboardHome() {
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
-    alert('Job submitted successfully!');
     if (result.job_id) {
       window.location.href = `/job/${result.job_id}`;
     }
@@ -950,8 +949,8 @@ export default function DashboardHome() {
 
   const notificationAccent = (status) => {
     const value = (status || '').toLowerCase();
-    if (value.includes('complete') || value.includes('success')) return 'bg-green-500';
     if (value.includes('incomplete') || value.includes('fail') || value.includes('error')) return 'bg-red-500';
+    if (value.includes('complete') || value.includes('success')) return 'bg-green-500';
     if (value.includes('active') || value.includes('running')) return 'bg-blue-500';
     if (value.includes('queue')) return 'bg-yellow-500';
     return 'bg-purple-500';
@@ -1293,14 +1292,14 @@ export default function DashboardHome() {
                     const statusLower = statusLabel.toLowerCase();
                     let statusClasses = 'bg-gray-200 text-gray-700 dark:bg-gray-700/60 dark:text-gray-200';
 
-                    if (statusLower.includes('complete') || statusLower.includes('success')) {
-                      statusClasses = 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200';
+                    if (statusLower.includes('incomplete') || statusLower.includes('fail') || statusLower.includes('error')) {
+                      statusClasses = 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200';
                     } else if (statusLower.includes('active') || statusLower.includes('running')) {
                       statusClasses = 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200';
                     } else if (statusLower.includes('queued')) {
                       statusClasses = 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-200';
-                    } else if (statusLower.includes('incomplete') || statusLower.includes('fail') || statusLower.includes('error')) {
-                      statusClasses = 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200';
+                    } else if (statusLower.includes('complete') || statusLower.includes('success')) {
+                      statusClasses = 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200';
                     }
                     return (
                       <tr
