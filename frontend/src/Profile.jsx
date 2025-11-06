@@ -306,64 +306,7 @@ export default function Profile() {
                 {saving ? 'Saving…' : 'Update Password'}
               </button>
             </form>
-
-            {/* Forgot password helper (email code) */}
-            <details className="mt-8">
-              <summary className="cursor-pointer text-sm text-gray-600 dark:text-gray-300">
-                Forgot your current password? Reset via email
-              </summary>
-              <div className="mt-3 max-w-md space-y-3">
-                {!resetCodeSent ? (
-                  <form onSubmit={startReset} className="space-y-3">
-                    <input
-                      type="email"
-                      placeholder="you@example.com"
-                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900"
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
-                      required
-                    />
-                    {resetErr && <p className="text-sm text-red-600 dark:text-red-400">{resetErr}</p>}
-                    {resetMsg && <p className="text-sm text-green-600 dark:text-green-400">{resetMsg}</p>}
-                    <button
-                      type="submit"
-                      disabled={!signInLoaded}
-                      className="px-3 py-2 rounded-lg border border-gray-300 bg-gray-100 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600"
-                    >
-                      Send reset code
-                    </button>
-                  </form>
-                ) : (
-                  <form onSubmit={finishReset} className="space-y-3">
-                    <input
-                      type="text"
-                      placeholder="Enter code"
-                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900"
-                      value={resetCode}
-                      onChange={(e) => setResetCode(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="password"
-                      placeholder="New password"
-                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900"
-                      value={resetNewPassword}
-                      onChange={(e) => setResetNewPassword(e.target.value)}
-                      required
-                    />
-                    {resetErr && <p className="text-sm text-red-600 dark:text-red-400">{resetErr}</p>}
-                    {resetMsg && <p className="text-sm text-green-600 dark:text-green-400">{resetMsg}</p>}
-                    <button
-                      type="submit"
-                      disabled={resetting}
-                      className="px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                    >
-                      {resetting ? 'Resetting…' : 'Reset password'}
-                    </button>
-                  </form>
-                )}
-              </div>
-            </details>
+            
           </SignedIn>
 
           <SignedOut>
