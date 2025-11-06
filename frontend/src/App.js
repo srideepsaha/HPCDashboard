@@ -17,7 +17,7 @@ import { useJobNotifications } from './hooks/useJobNotifications';
 /* ------------------- AuthReady wrapper ------------------- */
 // src/App.js (replace your current AuthReady with this)
 
-function AuthReady({ children }) {
+function AuthReady({ children, revalidateOnTabVisible = true }) {
   // Clerk readiness (sync gate #1)
   const { isLoaded: userLoaded, isSignedIn } = useUser();
   const { getToken, isLoaded: authLoaded } = useAuth();
@@ -81,6 +81,8 @@ function AuthReady({ children }) {
 
   // Optional: re-validate when returning to the tab to avoid back/forward token blips
   React.useEffect(() => {
+    if (!revalidateOnTabVisible) return;
+
     const onVisible = () => {
       if (document.visibilityState === "visible" && isSignedIn) {
         validate();
@@ -88,14 +90,12 @@ function AuthReady({ children }) {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [isSignedIn, validate]);
+  }, [isSignedIn, validate, revalidateOnTabVisible]);
 
   // ---- Render gates ----
   // 1) If Clerk not ready yet → spinner (children never mount)
   if (!userLoaded || !authLoaded) {
-    return (
-      <FullScreenSpinner label="Resuming connection…" />
-    );
+    return <FullScreenSpinner label="Resuming connection…" />;
   }
 
   // 2) If not signed in → redirect (children never mount)
@@ -105,9 +105,7 @@ function AuthReady({ children }) {
 
   // 3) Signed in but backend not validated yet → spinner (children never mount)
   if (!validated && !err) {
-    return (
-      <FullScreenSpinner label="Just a moment…" />
-    );
+    return <FullScreenSpinner label="Just a moment…" />;
   }
 
   // 4) Error state → show recovery with retry & signout (children never mount)
@@ -117,7 +115,11 @@ function AuthReady({ children }) {
         message={err}
         onRetry={validate}
         onSignOut={async () => {
-          try { await signOut(); } finally { window.location.href = "/signin"; }
+          try {
+            await signOut();
+          } finally {
+            window.location.href = "/signin";
+          }
         }}
       />
     );
@@ -246,7 +248,7 @@ function App() {
 
   if (path === '/profile')
     return (
-      <AuthReady>
+      <AuthReady revalidateOnTabVisible={false}>
         <Profile />
         <JobToasts items={events} onDismiss={dismiss} />
       </AuthReady>

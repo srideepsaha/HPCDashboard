@@ -2,11 +2,11 @@
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi_clerk_auth import HTTPAuthorizationCredentials
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
+
 from app.routers import jobs
-from app.auth import clerk_auth_guard, _is_admin
+from app.auth import clerk_auth_guard, _is_admin, AuthCredentials  # <- updated import
 
 app = FastAPI(title="HPC Sprint 2 Backend", version="0.3.0")
 
@@ -28,7 +28,7 @@ app.include_router(jobs.router)
 
 # --- Protected example endpoint ---
 @app.get("/whoami")
-async def whoami(credentials: HTTPAuthorizationCredentials = Depends(clerk_auth_guard)):
+async def whoami(credentials: AuthCredentials = Depends(clerk_auth_guard)):  # <- updated type
     """Return decoded user info from the Clerk JWT."""
     decoded = credentials.decoded
     username = decoded.get("username")
