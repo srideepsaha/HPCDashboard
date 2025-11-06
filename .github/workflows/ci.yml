@@ -77,6 +77,9 @@ jobs:
           pip install -r requirements.txt
           pip install pytest ruff pytest-cov
 
+      - name: Make app importable
+        run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
+
       - name: Ruff (strict)
         run: ruff check .
 
