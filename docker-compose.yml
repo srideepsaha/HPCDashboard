@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -32,6 +32,8 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        - REACT_APP_CLERK_PUBLISHABLE_KEY=${CLERK_PUBLISHABLE_KEY}
     depends_on:
       - db_ctrl
     ports:
@@ -47,7 +49,7 @@ services:
       - "db_ctrl:5000"
       - "--pooling-enabled" 
     environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}   # define in your .env file
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
     ports:
       - "4040:4040"
 

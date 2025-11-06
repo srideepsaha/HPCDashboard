@@ -1,9 +1,17 @@
 # --- Build stage ---
 FROM node:20-alpine AS build
 WORKDIR /app
-COPY package*.json ./
+
+# Copy manifests first for caching
+COPY package.json package-lock.json ./
+
+# Deterministic install
 RUN npm ci
+
+# Now copy the rest of the app
 COPY . .
+ARG REACT_APP_CLERK_PUBLISHABLE_KEY
+ENV REACT_APP_CLERK_PUBLISHABLE_KEY=$REACT_APP_CLERK_PUBLISHABLE_KEY
 RUN npm run build
 
 # --- Runtime stage ---
