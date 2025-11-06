@@ -1,6 +1,5 @@
 from fastapi_clerk_auth import ClerkConfig, ClerkHTTPBearer
-from fastapi import HTTPException, Request, Depends
-import os
+from fastapi import HTTPException, Request
 
 # DEV ONLY 
 INGEST_SHARED_SECRET = "super-long-random-string"   # <- your temporary shared token

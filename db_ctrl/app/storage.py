@@ -79,7 +79,7 @@ def delete_json_row(table: str, job_id: str) -> int:
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute(f"SELECT delete_job_data(%s);", [job_id])
+        cur.execute("SELECT delete_job_data(%s);", [job_id])
         conn.commit()
         return cur.rowcount
     finally:
