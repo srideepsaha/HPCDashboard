@@ -1,52 +1,163 @@
 import React from 'react';
 import { useTheme } from './hooks/useTheme';
-
-const mockProfile = {
-  name: 'Dr Sam Green',
-  initials: 'SG',
-  email: 'sam.green@unsw.edu.au',
-  department: 'Climate Change Research Centre',
-  position: 'Research Software Engineer',
-  organisation: 'UNSW',
-  orcid: 'orcid.org/0000-0003-1129-4676',
-  bio: 'Sam Green is part of the Computational Modelling & Data Specialist (CMDS) team Climate Change Research Centre and ARC Centre of Excellence for the Weather of the 21st Century. His areas of expertise are in python, data analysis and visualisation, code optimisation, machine learning, GPUs, and data management. Sam has a background in computational astrophysics where his previous research included predicting thermal radiation from stellar wind bubbles using multi-dimensional simulations.',
-  lastLogin: 'Oct 1, 2025',
-  joinDate: 'Jan 15, 2023',
-  totalJobs: 128,
-  activeJobs: 3,
-  avgCpuEfficiency: 58,
-  avgMemoryUtilized: 72,
-  preferredQueue: 'climate-queue',
-  researchInterests: ['Machine Learning', 'GPUs', 'Data Management', 'Computational Astrophysics'],
-  recentActivity: [
-    { action: 'Submitted job', jobId: '812345', time: '2 hours ago' },
-    { action: 'Completed job', jobId: '812344', time: '5 hours ago' },
-    { action: 'Downloaded results', jobId: '812343', time: '1 day ago' },
-    { action: 'Updated profile', time: '3 days ago' },
-  ],
-  notifications: [
-    { type: 'info', message: 'Job 812345 completed successfully', time: '2 hours ago' },
-    { type: 'warning', message: 'Job 812346 incomplete - insufficient memory', time: '1 day ago' },
-    { type: 'success', message: 'New queue allocation approved', time: '1 week ago' },
-  ]
-};
+import {
+  useUser,
+  useSignIn,
+  SignedIn,
+  SignedOut,
+  useReverification,
+} from '@clerk/clerk-react';
 
 export default function Profile() {
   const { theme, toggleTheme } = useTheme();
+  const { user, isLoaded } = useUser();
+  const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
+
+  // ------- Clerk-derived basics -------
+  const firstName = user?.firstName || '';
+  const lastName  = user?.lastName  || '';
+  const displayName =
+    (firstName || lastName)
+      ? `${firstName} ${lastName}`.trim()
+      : (user?.username || user?.primaryEmailAddress?.emailAddress || user?.id || 'User');
+
+  const initials = (firstName || lastName)
+    ? `${firstName?.[0] || ''}${lastName?.[0] || ''}`.toUpperCase()
+    : (displayName?.slice(0, 2) || 'U');
+
+  const avatarUrl = user?.imageUrl || '';
+  const username = user?.username || '—';
+
+  const lastLoginText = (() => {
+    try { const d = user?.lastSignInAt ? new Date(user.lastSignInAt) : null; return d ? d.toLocaleString() : '—'; }
+    catch { return '—'; }
+  })();
+
+  const joinDateText = (() => {
+    try { const d = user?.createdAt ? new Date(user.createdAt) : null; return d ? d.toLocaleDateString() : '—'; }
+    catch { return '—'; }
+  })();
 
   const handleBackToDashboard = () => {
     window.location.href = '/dashboard';
   };
 
-  const handleEditProfile = () => {
-    console.log('Edit profile clicked');
-    alert('Edit profile functionality would open here');
-  };
+  // ------- Change Password (signed-in) -------
+  // (Removed current password input/logic)
+  const [newPassword, setNewPassword] = React.useState('');
+  const [confirmPassword, setConfirmPassword] = React.useState('');
+  const [signOutOthers, setSignOutOthers] = React.useState(true);
 
-  const handleChangePassword = () => {
-    console.log('Change password clicked');
-    alert('Change password functionality would open here');
-  };
+  const [saving, setSaving] = React.useState(false);
+  const [message, setMessage] = React.useState('');
+  const [error, setError] = React.useState('');
+
+  const [showNew, setShowNew] = React.useState(false);
+  const [showConf, setShowConf] = React.useState(false);
+
+  const MIN_LEN = 8;
+  const newPwValid = newPassword.length >= MIN_LEN;
+  const confirmValid = newPassword === confirmPassword;
+  const canSubmit = isLoaded && !saving && newPwValid && confirmValid;
+
+  function mapClerkError(err) {
+    const code = err?.errors?.[0]?.code;
+    const long = err?.errors?.[0]?.longMessage;
+    if (code === 'form_password_pwned') return 'That password appears in known breaches. Please choose a stronger password.';
+    if (code === 'form_param_format_invalid') return 'Password does not meet the required format.';
+    if (code === 'authorization_error' || code === 'reverification-error') return 'Additional verification is required. Please complete the verification modal.';
+    return long || 'Failed to update password.';
+  }
+
+  // Wrap the sensitive action with step-up reverification
+  const updatePasswordWithStepUp = useReverification(async () => {
+    return user.updatePassword({
+      newPassword,
+      signOutOfOtherSessions: !!signOutOthers,
+    });
+  });
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    setMessage(''); setError('');
+    if (!isLoaded || !user) return;
+
+    if (!newPwValid) { setError(`New password must be at least ${MIN_LEN} characters.`); return; }
+    if (!confirmValid) { setError('New passwords do not match.'); return; }
+
+    setSaving(true);
+    try {
+      const res = await updatePasswordWithStepUp(); // triggers step-up if needed and retries
+      if (!res) { // user closed/cancelled the modal
+        setError('Verification was cancelled.');
+        return;
+      }
+      setMessage('Password updated successfully.');
+      setNewPassword(''); setConfirmPassword('');
+    } catch (err) {
+      setError(mapClerkError(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // ------- Forgot password (email code) – optional helper -------
+  const [resetEmail, setResetEmail] = React.useState('');
+  const [resetCodeSent, setResetCodeSent] = React.useState(false);
+  const [resetCode, setResetCode] = React.useState('');
+  const [resetNewPassword, setResetNewPassword] = React.useState('');
+  const [resetting, setResetting] = React.useState(false);
+  const [resetMsg, setResetMsg] = React.useState('');
+  const [resetErr, setResetErr] = React.useState('');
+
+  function mapResetErr(err) {
+    const code = err?.errors?.[0]?.code;
+    const long = err?.errors?.[0]?.longMessage;
+    if (code === 'identifier_not_found') return 'No account found for that email.';
+    if (code === 'form_code_incorrect') return 'Incorrect code. Please check the email and try again.';
+    if (code === 'form_code_expired') return 'That code has expired. Request a new one.';
+    return long || 'There was a problem processing your reset.';
+  }
+
+  async function startReset(e) {
+    e.preventDefault();
+    setResetErr(''); setResetMsg('');
+    if (!signInLoaded || !signIn) return;
+    try {
+      await signIn.create({
+        strategy: 'reset_password_email_code',
+        identifier: resetEmail,
+      });
+      setResetCodeSent(true);
+      setResetMsg('We sent a code to your email.');
+    } catch (err) {
+      setResetErr(mapResetErr(err));
+    }
+  }
+
+  async function finishReset(e) {
+    e.preventDefault();
+    setResetErr(''); setResetMsg('');
+    if (!signInLoaded || !signIn) return;
+    setResetting(true);
+    try {
+      const result = await signIn.attemptFirstFactor({
+        strategy: 'reset_password_email_code',
+        code: resetCode,
+        password: resetNewPassword,
+      });
+      if (result.status === 'complete') {
+        await setActive({ session: result.createdSessionId });
+        setResetMsg('Password reset. You are now signed in.');
+      } else {
+        setResetErr('Unexpected status during reset. Please try again.');
+      }
+    } catch (err) {
+      setResetErr(mapResetErr(err));
+    } finally {
+      setResetting(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -63,18 +174,15 @@ export default function Profile() {
             <div className="text-base sm:text-lg font-semibold">Profile</div>
           </div>
           <div className="flex items-center gap-3">
+            {/* Theme toggle */}
             <button
-              onClick={handleEditProfile}
-              className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700"
+              onClick={toggleTheme}
+              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+              title="Toggle dark mode"
             >
-              Edit Profile
-            </button>
-
-            {/* Theme toggle button */}
-            <button onClick={toggleTheme} className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600" title="Toggle dark mode">
               {theme === 'dark' ? (
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 0 018 0z" />
                 </svg>
               ) : (
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -83,184 +191,186 @@ export default function Profile() {
               )}
             </button>
 
+            {/* Small avatar */}
             <div className="w-8 h-8 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-sm font-medium">
-              <img
-                src="/photo_Sam.jpeg"
-                alt="Dr Sam Green"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                  e.target.nextSibling.style.display = 'flex';
-                }}
-              />
-              <div className="w-full h-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium" style={{ display: 'none' }}>
-                {mockProfile.initials}
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                    e.currentTarget.nextElementSibling?.classList?.remove('hidden');
+                  }}
+                />
+              ) : null}
+              <div className={`w-full h-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium ${avatarUrl ? 'hidden' : ''}`}>
+                {initials}
               </div>
             </div>
           </div>
         </div>
       </nav>
 
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Profile Header */}
         <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-            <div className="w-20 h-20 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-2xl font-semibold">
-              <img
-                src="/photo_Sam.jpeg"
-                alt="Dr Sam Green"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                  e.target.nextSibling.style.display = 'flex';
-                }}
-              />
-              <div className="w-full h-full bg-blue-600 text-white flex items-center justify-center text-2xl font-semibold" style={{ display: 'none' }}>
-                {mockProfile.initials}
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-xl font-semibold">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                    e.currentTarget.nextElementSibling?.classList?.remove('hidden');
+                  }}
+                />
+              ) : null}
+              <div className={`w-full h-full bg-blue-600 text-white flex items-center justify-center text-xl font-semibold ${avatarUrl ? 'hidden' : ''}`}>
+                {initials}
               </div>
             </div>
             <div className="flex-1">
-              <h1 className="text-2xl font-semibold">{mockProfile.name}</h1>
-              <p className="text-gray-600 dark:text-gray-300">{mockProfile.position}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">{mockProfile.organisation} • {mockProfile.department}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Member since {mockProfile.joinDate}</p>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <button
-                onClick={handleEditProfile}
-                className="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700"
-              >
-                Edit Profile
-              </button>
-              <button
-                onClick={handleChangePassword}
-                className="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-              >
-                Change Password
-              </button>
+              <h1 className="text-xl font-semibold">{displayName}</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Username: <code className="font-mono">{username}</code></p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Member since {joinDateText}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Last login: {lastLoginText}</p>
             </div>
           </div>
         </section>
 
-        {/* Stats Grid */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
-            <div className="text-sm text-gray-600 dark:text-gray-300">Total Jobs</div>
-            <div className="mt-1 text-2xl font-semibold">{mockProfile.totalJobs}</div>
-          </div>
-          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
-            <div className="text-sm text-gray-600 dark:text-gray-300">Active Jobs</div>
-            <div className="mt-1 text-2xl font-semibold">{mockProfile.activeJobs}</div>
-          </div>
-          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
-            <div className="text-sm text-gray-600 dark:text-gray-300">Avg CPU Efficiency</div>
-            <div className="mt-1 text-2xl font-semibold">{mockProfile.avgCpuEfficiency}%</div>
-          </div>
-          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
-            <div className="text-sm text-gray-600 dark:text-gray-300">Avg Memory Utilized</div>
-            <div className="mt-1 text-2xl font-semibold">{mockProfile.avgMemoryUtilized}%</div>
-          </div>
-        </section>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Contact Information */}
-          <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-            <h3 className="text-lg font-semibold mb-4">Contact Information</h3>
-            <div className="space-y-3">
-              <div>
-                <label className="text-sm text-gray-600 dark:text-gray-300">Email</label>
-                <p className="text-sm">{mockProfile.email}</p>
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-gray-300">Organisation</label>
-                <p className="text-sm">{mockProfile.organisation}</p>
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-gray-300">Department</label>
-                <p className="text-sm">{mockProfile.department}</p>
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-gray-300">Position</label>
-                <p className="text-sm">{mockProfile.position}</p>
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-gray-300">ORCID</label>
-                <p className="text-sm">
-                  <a href={`https://${mockProfile.orcid}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-                    {mockProfile.orcid}
-                  </a>
-                </p>
-              </div>
-              <div>
-                <label className="text-sm text-gray-600 dark:text-gray-300">Last Login</label>
-                <p className="text-sm">{mockProfile.lastLogin}</p>
-              </div>
-            </div>
-          </section>
-
-          {/* Research Interests */}
-          <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-            <h3 className="text-lg font-semibold mb-4">Research Interests</h3>
-            <div className="flex flex-wrap gap-2">
-              {mockProfile.researchInterests.map((interest, index) => (
-                <span
-                  key={index}
-                  className="px-3 py-1 text-sm rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
-                >
-                  {interest}
-                </span>
-              ))}
-            </div>
-            <div className="mt-4">
-              <label className="text-sm text-gray-600 dark:text-gray-300">Preferred Queue</label>
-              <p className="text-sm font-mono">{mockProfile.preferredQueue}</p>
-            </div>
-          </section>
-        </div>
-
-        {/* Bio Section */}
+        {/* Change Password (signed-in) */}
         <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-          <h3 className="text-lg font-semibold mb-4">Bio</h3>
-          <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
-            {mockProfile.bio}
-          </p>
-        </section>
+          <h3 className="text-lg font-semibold mb-4">Change Password</h3>
 
-        {/* Recent Activity */}
-        <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-          <h3 className="text-lg font-semibold mb-4">Recent Activity</h3>
-          <div className="space-y-3">
-            {mockProfile.recentActivity.map((activity, index) => (
-              <div key={index} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700/60 last:border-b-0">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-                  <span className="text-sm">{activity.action}</span>
-                  {activity.jobId && (
-                    <span className="text-xs font-mono text-gray-500 dark:text-gray-400">#{activity.jobId}</span>
-                  )}
+          <SignedIn>
+            <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
+              <div>
+                <label className="block text-sm mb-1">New password</label>
+                <div className="relative">
+                  <input
+                    type={showNew ? 'text' : 'password'}
+                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 pr-10 text-sm dark:border-gray-600 dark:bg-gray-900"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button type="button" onClick={() => setShowNew(s => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">
+                    {showNew ? 'Hide' : 'Show'}
+                  </button>
                 </div>
-                <span className="text-xs text-gray-500 dark:text-gray-400">{activity.time}</span>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Must be at least {MIN_LEN} characters.</p>
               </div>
-            ))}
-          </div>
-        </section>
 
-        {/* Notifications */}
-        <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-          <h3 className="text-lg font-semibold mb-4">Recent Notifications</h3>
-          <div className="space-y-3">
-            {mockProfile.notifications.map((notification, index) => (
-              <div key={index} className={`p-3 rounded-lg ${notification.type === 'info' ? 'bg-blue-50 dark:bg-blue-900/20' :
-                notification.type === 'warning' ? 'bg-yellow-50 dark:bg-yellow-900/20' :
-                  'bg-green-50 dark:bg-green-900/20'
-                }`}>
-                <div className="flex items-center justify-between">
-                  <p className="text-sm">{notification.message}</p>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">{notification.time}</span>
+              <div>
+                <label className="block text-sm mb-1">Confirm new password</label>
+                <div className="relative">
+                  <input
+                    type={showConf ? 'text' : 'password'}
+                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 pr-10 text-sm dark:border-gray-600 dark:bg-gray-900"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button type="button" onClick={() => setShowConf(s => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">
+                    {showConf ? 'Hide' : 'Show'}
+                  </button>
                 </div>
+                {!confirmValid && confirmPassword.length > 0 && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">Passwords do not match.</p>
+                )}
               </div>
-            ))}
-          </div>
+
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={signOutOthers}
+                  onChange={(e) => setSignOutOthers(e.target.checked)}
+                  className="rounded border-gray-300 dark:border-gray-600"
+                />
+                Sign out other sessions after changing password
+              </label>
+
+              {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+              {message && <p className="text-sm text-green-600 dark:text-green-400">{message}</p>}
+
+              <button
+                type="submit"
+                disabled={!canSubmit}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : 'Update Password'}
+              </button>
+            </form>
+
+            {/* Forgot password helper (email code) */}
+            <details className="mt-8">
+              <summary className="cursor-pointer text-sm text-gray-600 dark:text-gray-300">
+                Forgot your current password? Reset via email
+              </summary>
+              <div className="mt-3 max-w-md space-y-3">
+                {!resetCodeSent ? (
+                  <form onSubmit={startReset} className="space-y-3">
+                    <input
+                      type="email"
+                      placeholder="you@example.com"
+                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      required
+                    />
+                    {resetErr && <p className="text-sm text-red-600 dark:text-red-400">{resetErr}</p>}
+                    {resetMsg && <p className="text-sm text-green-600 dark:text-green-400">{resetMsg}</p>}
+                    <button
+                      type="submit"
+                      disabled={!signInLoaded}
+                      className="px-3 py-2 rounded-lg border border-gray-300 bg-gray-100 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600"
+                    >
+                      Send reset code
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={finishReset} className="space-y-3">
+                    <input
+                      type="text"
+                      placeholder="Enter code"
+                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900"
+                      value={resetCode}
+                      onChange={(e) => setResetCode(e.target.value)}
+                      required
+                    />
+                    <input
+                      type="password"
+                      placeholder="New password"
+                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900"
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      required
+                    />
+                    {resetErr && <p className="text-sm text-red-600 dark:text-red-400">{resetErr}</p>}
+                    {resetMsg && <p className="text-sm text-green-600 dark:text-green-400">{resetMsg}</p>}
+                    <button
+                      type="submit"
+                      disabled={resetting}
+                      className="px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {resetting ? 'Resetting…' : 'Reset password'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </details>
+          </SignedIn>
+
+          <SignedOut>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              You need to sign in to manage your password.
+            </p>
+          </SignedOut>
         </section>
       </main>
     </div>
