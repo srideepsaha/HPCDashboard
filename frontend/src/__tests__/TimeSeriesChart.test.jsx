@@ -189,7 +189,7 @@ describe('TimeSeriesChart', () => {
     );
 
     const svg = container.querySelector('svg');
-    
+
     svg.createSVGPoint = jest.fn(() => ({
       x: 0,
       y: 0,
@@ -205,7 +205,7 @@ describe('TimeSeriesChart', () => {
     // The hover tooltip (with bg-white/95 and shadow) should not be present
     const hoverTooltip = container.querySelector('.bg-white\\/95.shadow-lg');
     expect(hoverTooltip).not.toBeInTheDocument();
-  });  it('filters out invalid data points', () => {
+  }); it('filters out invalid data points', () => {
     const dataWithInvalid = [
       { t: 1609459200, cpu: 50, mem: 60 },
       { t: 1609459260, cpu: NaN, mem: 65 },
