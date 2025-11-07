@@ -27,6 +27,7 @@ export default function Profile() {
 
   const avatarUrl = user?.imageUrl || '';
   const username = user?.username || '—';
+  const email = user?.primaryEmailAddress?.emailAddress || '—';
 
   const lastLoginText = (() => {
     try { const d = user?.lastSignInAt ? new Date(user.lastSignInAt) : null; return d ? d.toLocaleString() : '—'; }
@@ -160,14 +161,14 @@ export default function Profile() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+    <div className="min-h-screen bg-gradient-to-b from-gray-50 to-white dark:from-gray-950 dark:to-gray-900 text-gray-900 dark:text-gray-100">
       {/* Top Nav */}
-      <nav className="sticky top-0 z-10 backdrop-blur bg-white/75 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
+      <nav className="sticky top-0 z-10 backdrop-blur bg-white/70 dark:bg-gray-900/60 border-b border-gray-200 dark:border-gray-800">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
               onClick={handleBackToDashboard}
-              className="text-sm px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+              className="text-sm px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
             >
               ← Back to Dashboard
             </button>
@@ -177,7 +178,7 @@ export default function Profile() {
             {/* Theme toggle */}
             <button
               onClick={toggleTheme}
-              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+              className="inline-flex items-center px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
               title="Toggle dark mode"
             >
               {theme === 'dark' ? (
@@ -192,7 +193,7 @@ export default function Profile() {
             </button>
 
             {/* Small avatar */}
-            <div className="w-8 h-8 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-sm font-medium">
+            <div className="w-8 h-8 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-sm font-medium ring-2 ring-blue-200/60 dark:ring-blue-900/40">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
@@ -212,11 +213,11 @@ export default function Profile() {
         </div>
       </nav>
 
-      <main className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Profile Header */}
-        <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-xl font-semibold">
+        <section className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/70 backdrop-blur p-6 shadow-sm">
+          <div className="flex items-start gap-5">
+            <div className="w-16 h-16 rounded-full overflow-hidden bg-blue-600 text-white flex items-center justify-center text-xl font-semibold ring-4 ring-blue-100 dark:ring-blue-950 shrink-0">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
@@ -232,27 +233,82 @@ export default function Profile() {
                 {initials}
               </div>
             </div>
+
             <div className="flex-1">
-              <h1 className="text-xl font-semibold">{displayName}</h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Username: <code className="font-mono">{username}</code></p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Member since {joinDateText}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Last login: {lastLoginText}</p>
+              <h1 className="text-2xl font-semibold tracking-tight">{displayName}</h1>
+
+              {/* Four info cards */}
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Username */}
+                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gradient-to-br from-gray-50 to-white dark:from-gray-950 dark:to-gray-900 p-3 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 20h14M12 14a4 4 0 100-8 4 4 0 000 8z" />
+                    </svg>
+                    Username
+                  </div>
+                  <div className="mt-1 font-mono text-sm text-gray-900 dark:text-gray-100 break-all">{username}</div>
+                </div>
+
+                {/* Email */}
+                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gradient-to-br from-gray-50 to-white dark:from-gray-950 dark:to-gray-900 p-3 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l9 6 9-6M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    Email
+                  </div>
+                  <div className="mt-1 text-sm">
+                    {email !== '—' ? (
+                      <a href={`mailto:${email}`} className="text-blue-600 hover:underline break-all">{email}</a>
+                    ) : (
+                      <span className="text-gray-700 dark:text-gray-200">—</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Member since */}
+                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gradient-to-br from-gray-50 to-white dark:from-gray-950 dark:to-gray-900 p-3 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3M3 11h18M5 19h14a2 2 0 002-2v-6H3v6a2 2 0 002 2z" />
+                    </svg>
+                    Member since
+                  </div>
+                  <div className="mt-1 text-sm text-gray-900 dark:text-gray-100">{joinDateText}</div>
+                </div>
+
+                {/* Last login */}
+                <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gradient-to-br from-gray-50 to-white dark:from-gray-950 dark:to-gray-900 p-3 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v5l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Last login
+                  </div>
+                  <div className="mt-1 text-sm text-gray-900 dark:text-gray-100">{lastLoginText}</div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
         {/* Change Password (signed-in) */}
-        <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm">
-          <h3 className="text-lg font-semibold mb-4">Change Password</h3>
+        <section className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/70 backdrop-blur p-6 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold">Change Password</h3>
+          </div>
+
+          <div className="mt-4 h-px bg-gradient-to-r from-transparent via-gray-200 to-transparent dark:via-gray-800" />
 
           <SignedIn>
-            <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
+            <form onSubmit={handleChangePassword} className="space-y-4 max-w-md mt-4">
               <div>
                 <label className="block text-sm mb-1">New password</label>
                 <div className="relative">
                   <input
                     type={showNew ? 'text' : 'password'}
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 pr-10 text-sm dark:border-gray-600 dark:bg-gray-900"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-12 text-sm dark:border-gray-700 dark:bg-gray-900"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     autoComplete="new-password"
@@ -270,7 +326,7 @@ export default function Profile() {
                 <div className="relative">
                   <input
                     type={showConf ? 'text' : 'password'}
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 pr-10 text-sm dark:border-gray-600 dark:bg-gray-900"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-12 text-sm dark:border-gray-700 dark:bg-gray-900"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     autoComplete="new-password"
@@ -290,7 +346,7 @@ export default function Profile() {
                   type="checkbox"
                   checked={signOutOthers}
                   onChange={(e) => setSignOutOthers(e.target.checked)}
-                  className="rounded border-gray-300 dark:border-gray-600"
+                  className="rounded border-gray-300 dark:border-gray-700"
                 />
                 Sign out other sessions after changing password
               </label>
@@ -306,11 +362,10 @@ export default function Profile() {
                 {saving ? 'Saving…' : 'Update Password'}
               </button>
             </form>
-            
           </SignedIn>
 
           <SignedOut>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
+            <p className="mt-4 text-sm text-gray-600 dark:text-gray-300">
               You need to sign in to manage your password.
             </p>
           </SignedOut>
