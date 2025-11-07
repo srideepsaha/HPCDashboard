@@ -70,7 +70,7 @@ describe('SignIn', () => {
     await user.type(screen.getByLabelText(/username or email/i), '   ');
     await user.type(screen.getByLabelText(/^password$/i), 'pass');
     await user.clear(screen.getByLabelText(/^password$/i));
-    
+
     // Try to submit - button should be disabled since fields are effectively empty
     const submitButton = screen.getByRole('button', { name: /^sign in$/i });
     expect(submitButton).toBeDisabled();
