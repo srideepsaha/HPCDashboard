@@ -10,15 +10,20 @@ import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
 export default function TimeSeriesChart({
   data,
   metrics,
-  ratio = 3,           // width:height = 3:1 by default
+  ratio = 3, // width:height = 3:1 by default
   className = '',
   yDomain = null,
-  showLabels = true,   // kept for API compatibility
+  showLabels = true, // kept for API compatibility
+  onTimeRangeSelect,
 }) {
   const [hoverIndex, setHoverIndex] = useState(null);
+  const [brush, setBrush] = useState(null); // { start: number, end: number }
   const svgRef = useRef(null);
   const wrapRef = useRef(null);
   const [chartWidth, setChartWidth] = useState(0); // measured width
+
+  // Brush/zoom state
+  const isBrushing = brush && brush.start !== null && brush.end !== null;
 
   // Measure container width so SVG width/height == viewBox (no scaling skew)
   useLayoutEffect(() => {
@@ -81,6 +86,12 @@ export default function TimeSeriesChart({
       return margin.left + innerWidth / 2;
     }
     return margin.left + ((t - minTime) / safeTimeRange) * innerWidth;
+  };
+
+  const xToTime = (x) => {
+    const clampedX = Math.max(margin.left, Math.min(x, width - margin.right));
+    const ratioX = (clampedX - margin.left) / innerWidth;
+    return minTime + ratioX * safeTimeRange;
   };
 
   const yScales = {};
@@ -162,8 +173,45 @@ export default function TimeSeriesChart({
     return best;
   };
 
-  const handleMove = (e) => setHoverIndex(getNearestIndexFromEvent(e));
-  const handleLeave = () => setHoverIndex(null);
+  const handleMove = (e) => {
+    if (brush && brush.start !== null) {
+      const x = getSVGX(e);
+      if (x !== null) {
+        setBrush((b) => ({ ...b, end: x }));
+      }
+    } else {
+      setHoverIndex(getNearestIndexFromEvent(e));
+    }
+  };
+
+  const handleLeave = () => {
+    if (!isBrushing) {
+      setHoverIndex(null);
+    }
+  };
+
+  const handleMouseDown = (e) => {
+    const x = getSVGX(e);
+    if (x !== null) {
+      setBrush({ start: x, end: x });
+    }
+  };
+
+  const handleMouseUp = () => {
+    if (isBrushing) {
+      const startX = Math.min(brush.start, brush.end);
+      const endX = Math.max(brush.start, brush.end);
+      if (endX - startX > 10) {
+        // Fire callback if selection is wide enough
+        const t1 = xToTime(startX);
+        const t2 = xToTime(endX);
+        if (onTimeRangeSelect) {
+          onTimeRangeSelect({ min: t1, max: t2 });
+        }
+      }
+    }
+    setBrush(null); // Reset brush state
+  };
 
   // Gridlines & labels
   const yTicks = yDomain ? [0, 20, 40, 60, 80, 100] : [];
@@ -181,6 +229,8 @@ export default function TimeSeriesChart({
         className="block text-neutral-500"
         onMouseMove={handleMove}
         onMouseLeave={handleLeave}
+        onMouseDown={handleMouseDown}
+        onMouseUp={handleMouseUp}
       >
         <defs>
           {metrics.map((m) => (
@@ -202,6 +252,17 @@ export default function TimeSeriesChart({
           height={innerHeight}
           fill="url(#grid-dots)"
         />
+
+        {/* Brush selection */}
+        {isBrushing && (
+          <rect
+            x={Math.min(brush.start, brush.end)}
+            y={margin.top}
+            width={Math.abs(brush.end - brush.start)}
+            height={innerHeight}
+            className="fill-blue-500 opacity-20"
+          />
+        )}
 
         {/* Axes */}
         <line
@@ -317,9 +378,12 @@ export default function TimeSeriesChart({
           width={innerWidth}
           height={innerHeight}
           fill="transparent"
+          className={onTimeRangeSelect ? 'cursor-crosshair' : ''}
           pointerEvents="all"
           onMouseMove={handleMove}
           onMouseLeave={handleLeave}
+          onMouseDown={handleMouseDown}
+          onMouseUp={handleMouseUp}
         />
       </svg>
 
