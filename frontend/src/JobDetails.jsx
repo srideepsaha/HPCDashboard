@@ -348,9 +348,9 @@ export default function JobDetails() {
         if (
           summary.last_end &&
           (summary.last_end.t != null ||
-          summary.last_end.exit_status != null ||
-          summary.last_end.exit_reason ||
-          summary.last_end.su_actual != null)
+            summary.last_end.exit_status != null ||
+            summary.last_end.exit_reason ||
+            summary.last_end.su_actual != null)
         ) {
           const endRowRaw = {
             event: 'job_end',
