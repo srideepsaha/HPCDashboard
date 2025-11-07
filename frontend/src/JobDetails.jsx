@@ -143,10 +143,15 @@ const normalizeRowForTable = (row, allowedCpus, bookedBytes, fallbackMeta = {}) 
 };
 
 /** Single metric chart panel with summary statistics (chart self-sizes) */
-function ChartPanel({ data, metrics, averageLabel }) {
-  // Calculate min/max blocks unchanged (your previous stats are fine)
+function ChartPanel({ data, metrics, averageLabel, timeRange, onTimeRangeSelect, onResetTimeRange }) {
+  // Filter data first if there's a time range
+  const filteredData = timeRange
+    ? data.filter(d => d.t >= timeRange.min && d.t <= timeRange.max)
+    : data;
+
+  // Calculate stats based on filtered data
   const stats = metrics.map(metric => {
-    const validPoints = data
+    const validPoints = filteredData
       .map(d => ({ value: d[metric.key], t: d.t }))
       .filter(p => Number.isFinite(p.value));
 
@@ -159,19 +164,38 @@ function ChartPanel({ data, metrics, averageLabel }) {
     return { metric, min: minPoint.value, max: maxPoint.value, minTime: minPoint.t, maxTime: maxPoint.t };
   });
 
+  // Calculate average for the filtered data
+  const avgForFiltered = filteredData.length > 0
+    ? filteredData.reduce((sum, d) => sum + (d[metrics[0].key] || 0), 0) / filteredData.length
+    : 0;
+
   return (
     <div className="space-y-3">
       <div className="relative rounded-lg border border-gray-100 dark:border-gray-700 p-4">
-        <span className="absolute right-4 top-4 text-xs text-gray-500 dark:text-gray-400">
-          Average: {averageLabel}
-        </span>
+        <div className="absolute right-4 top-4 flex items-center gap-2 z-10">
+          {timeRange && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onResetTimeRange();
+              }}
+              className="text-xs px-2 py-1 rounded-md bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 font-medium shadow-sm"
+            >
+              Reset Zoom
+            </button>
+          )}
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            Average: {timeRange ? `${avgForFiltered.toFixed(1)}%` : averageLabel}
+          </span>
+        </div>
         {/* Chart now sizes itself using ratio; no external height calc */}
         <TimeSeriesChart
-          data={data}
+          data={filteredData}
           metrics={metrics}
           ratio={3}
           yDomain={[0, 100]}
           showLabels={false}
+          onTimeRangeSelect={onTimeRangeSelect}
         />
       </div>
 
@@ -243,6 +267,7 @@ export default function JobDetails() {
   const [timeSeriesData, setTimeSeriesData] = useState([]); // table rows (events + samples)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [timeRange, setTimeRange] = useState(null); // Zoom feature
 
   // --- keep some header values handy for live rows ---
   const bookedBytesRef = useRef(0);
@@ -610,8 +635,22 @@ export default function JobDetails() {
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 md:p-8 shadow-sm">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 md:mb-6">Performance Metrics</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <ChartPanel data={derivedSeries} metrics={[{ key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' }]} averageLabel={`${avgCpu.toFixed(1)}%`} />
-              <ChartPanel data={derivedSeries} metrics={[{ key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }]} averageLabel={`${avgMem.toFixed(1)}%`} />
+              <ChartPanel
+                data={derivedSeries}
+                metrics={[{ key: 'cpu_eff_pct', label: 'CPU Efficiency (%)', unit: '%', color: 'text-blue-600 dark:text-blue-400' }]}
+                averageLabel={`${avgCpu.toFixed(1)}%`}
+                timeRange={timeRange}
+                onTimeRangeSelect={setTimeRange}
+                onResetTimeRange={() => setTimeRange(null)}
+              />
+              <ChartPanel
+                data={derivedSeries}
+                metrics={[{ key: 'mem_pct', label: 'Memory Usage (%)', unit: '%', color: 'text-purple-600 dark:text-purple-400' }]}
+                averageLabel={`${avgMem.toFixed(1)}%`}
+                timeRange={timeRange}
+                onTimeRangeSelect={setTimeRange}
+                onResetTimeRange={() => setTimeRange(null)}
+              />
             </div>
           </div>
 
