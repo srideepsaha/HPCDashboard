@@ -722,60 +722,136 @@ export default function JobDetails() {
           {/* Resource recommendations based on avg utilisation, only once the job has ended */}
           {lastEnd && derivedSeries.length > 0 && (
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
-                Resource Recommendations
-              </h2>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                Based on this run&apos;s average utilisation, recommended future requests are computed as:
-                <span className="font-mono"> (percentage used + 2) × booked / 100</span>.
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                  Resource Recommendations
+                </h2>
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                  Auto-tuned from this run
+                </span>
+              </div>
+
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
+                Based on this job&apos;s average utilisation, recommended future requests are computed as:&nbsp;
+                <span className="inline-block px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 font-mono text-xs">
+                  (percentage used + 2) × booked / 100
+                </span>
+                .
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-                <div>
-                  <h3 className="font-medium text-gray-900 dark:text-gray-100 mb-1">CPU</h3>
-                  <p className="text-gray-600 dark:text-gray-400">
-                    Booked: <span className="font-mono">{bookedCpuCount || '—'} cores</span>
-                  </p>
-                  <p className="text-gray-600 dark:text-gray-400">
-                    Average used: <span className="font-mono">{avgCpu.toFixed(1)}%</span>
-                  </p>
-                  <p className="mt-1 text-gray-900 dark:text-gray-100">
-                    Recommended next request:{' '}
-                    <span className="font-mono font-semibold">
-                      {recommendedCpuCount != null ? `${recommendedCpuCount} cores` : '—'}
-                    </span>
-                    {bookedCpuCount && recommendedCpuCount != null && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400 ml-1">
-                        ({(cpuFactor * 100).toFixed(1)}% of current booking)
+                {/* CPU card */}
+                <div className="rounded-lg border border-blue-100 dark:border-blue-900/50 bg-blue-50/40 dark:bg-blue-950/20 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                      <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        CPU 
                       </span>
+                    </div>
+                    {bookedCpuCount ? (
+                      <span className="text-xs text-blue-700/80 dark:text-blue-300/80">
+                        Booked: <span className="font-mono font-semibold">{bookedCpuCount}</span> cores
+                      </span>
+                    ) : (
+                      <span className="text-xs text-blue-700/80 dark:text-blue-300/80">No CPU booking info</span>
                     )}
-                  </p>
+                  </div>
+
+                  <div className="space-y-1.5 text-gray-700 dark:text-gray-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Average used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {bookedCpuCount
+                          ? `${((avgCpu / 100) * bookedCpuCount).toFixed(2)} cores`
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Recommended next request
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {recommendedCpuCount != null ? `${recommendedCpuCount} cores` : '—'}
+                      </span>
+                    </div>
+
+                    {bookedCpuCount && recommendedCpuCount != null && (
+                      <div className="mt-2">
+                        <div className="h-1.5 w-full rounded-full bg-blue-100 dark:bg-blue-950 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-blue-500 dark:bg-blue-400 transition-all"
+                            style={{ width: `${Math.min(cpuFactor * 100, 100).toFixed(1)}%` }}
+                          />
+                        </div>
+                        <p className="mt-1 text-xs text-blue-800/80 dark:text-blue-200/80">
+                          Using {(cpuFactor * 100).toFixed(1)}% of current booking next time.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <div>
-                  <h3 className="font-medium text-gray-900 dark:text-gray-100 mb-1">Memory</h3>
-                  <p className="text-gray-600 dark:text-gray-400">
-                    Booked: <span className="font-mono">{formatBytes(bookedMemBytes)}</span>
-                  </p>
-                  <p className="text-gray-600 dark:text-gray-400">
-                    Average used: <span className="font-mono">{avgMem.toFixed(1)}%</span>
-                  </p>
-                  <p className="mt-1 text-gray-900 dark:text-gray-100">
-                    Recommended next request:{' '}
-                    <span className="font-mono font-semibold">
-                      {recommendedMemBytes != null ? formatBytes(recommendedMemBytes) : '—'}
-                    </span>
-                    {bookedMemBytes && recommendedMemBytes != null && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400 ml-1">
-                        ({(memFactor * 100).toFixed(1)}% of current booking)
+                {/* Memory card */}
+                <div className="rounded-lg border border-purple-100 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/20 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                      <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        Memory 
                       </span>
+                    </div>
+                    {bookedMemBytes ? (
+                      <span className="text-xs text-purple-700/80 dark:text-purple-300/80">
+                        Booked: <span className="font-mono font-semibold">{formatBytes(bookedMemBytes)}</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-purple-700/80 dark:text-purple-300/80">No memory booking info</span>
                     )}
-                  </p>
+                  </div>
+
+                  <div className="space-y-1.5 text-gray-700 dark:text-gray-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Average used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        {bookedMemBytes
+                          ? formatBytes((avgMem / 100) * bookedMemBytes)
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Recommended next request
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        {recommendedMemBytes != null ? formatBytes(recommendedMemBytes) : '—'}
+                      </span>
+                    </div>
+
+                    {bookedMemBytes && recommendedMemBytes != null && (
+                      <div className="mt-2">
+                        <div className="h-1.5 w-full rounded-full bg-purple-100 dark:bg-purple-950 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-purple-500 dark:bg-purple-400 transition-all"
+                            style={{ width: `${Math.min(memFactor * 100, 100).toFixed(1)}%` }}
+                          />
+                        </div>
+                        <p className="mt-1 text-xs text-purple-800/80 dark:text-purple-200/80">
+                          Using {(memFactor * 100).toFixed(1)}% of current booking next time.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
-
 
           {/* Raw Data Table (WITHOUT start/end rows) */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
