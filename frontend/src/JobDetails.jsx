@@ -21,6 +21,19 @@ const parseMemToBytes = (s) => {
   return num; // "b" or plain number
 };
 
+/** Format bytes to a human-readable string */
+const formatBytes = (bytes) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v.toFixed(1)} ${units[i]}`;
+};
+
 const normalizeCpuList = (val) => {
   if (Array.isArray(val)) return val;
   if (typeof val === 'string') {
@@ -588,6 +601,27 @@ export default function JobDetails() {
   const avgCpu = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length : 0;
   const avgMem = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length : 0;
 
+  // Recommended booked resources for next run:
+  // recommended = (percentage used + 2) * booked / 100
+  const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
+  const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
+
+  // raw factors from the formula
+  const rawCpuFactor = Math.max(0, (avgCpu + 2) / 100);   // (used% + 2) as 0–1 factor
+  const rawMemFactor = Math.max(0, (avgMem + 2) / 100);
+
+  // apply cap at 100% of current booking
+  const cpuFactor = Math.min(rawCpuFactor, 1);
+  const memFactor = Math.min(rawMemFactor, 1);
+
+  const recommendedCpuCount = bookedCpuCount
+    ? Math.max(1, Math.round(bookedCpuCount * cpuFactor))
+    : null;
+
+  const recommendedMemBytes = bookedMemBytes
+    ? bookedMemBytes * memFactor
+    : null;
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* Header */}
@@ -684,6 +718,64 @@ export default function JobDetails() {
               </div>
             </div>
           )}
+
+          {/* Resource recommendations based on avg utilisation, only once the job has ended */}
+          {lastEnd && derivedSeries.length > 0 && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
+                Resource Recommendations
+              </h2>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                Based on this run&apos;s average utilisation, recommended future requests are computed as:
+                <span className="font-mono"> (percentage used + 2) × booked / 100</span>.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+                <div>
+                  <h3 className="font-medium text-gray-900 dark:text-gray-100 mb-1">CPU</h3>
+                  <p className="text-gray-600 dark:text-gray-400">
+                    Booked: <span className="font-mono">{bookedCpuCount || '—'} cores</span>
+                  </p>
+                  <p className="text-gray-600 dark:text-gray-400">
+                    Average used: <span className="font-mono">{avgCpu.toFixed(1)}%</span>
+                  </p>
+                  <p className="mt-1 text-gray-900 dark:text-gray-100">
+                    Recommended next request:{' '}
+                    <span className="font-mono font-semibold">
+                      {recommendedCpuCount != null ? `${recommendedCpuCount} cores` : '—'}
+                    </span>
+                    {bookedCpuCount && recommendedCpuCount != null && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400 ml-1">
+                        ({(cpuFactor * 100).toFixed(1)}% of current booking)
+                      </span>
+                    )}
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="font-medium text-gray-900 dark:text-gray-100 mb-1">Memory</h3>
+                  <p className="text-gray-600 dark:text-gray-400">
+                    Booked: <span className="font-mono">{formatBytes(bookedMemBytes)}</span>
+                  </p>
+                  <p className="text-gray-600 dark:text-gray-400">
+                    Average used: <span className="font-mono">{avgMem.toFixed(1)}%</span>
+                  </p>
+                  <p className="mt-1 text-gray-900 dark:text-gray-100">
+                    Recommended next request:{' '}
+                    <span className="font-mono font-semibold">
+                      {recommendedMemBytes != null ? formatBytes(recommendedMemBytes) : '—'}
+                    </span>
+                    {bookedMemBytes && recommendedMemBytes != null && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400 ml-1">
+                        ({(memFactor * 100).toFixed(1)}% of current booking)
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
 
           {/* Raw Data Table (WITHOUT start/end rows) */}
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
