@@ -37,6 +37,7 @@ function MetricLineChart({
   const innerH = height - margin.top - margin.bottom;
   const yTicks = [0, 20, 40, 60, 80, 100];
 
+  // weekday labels
   const labels = data.map((d) => {
     try {
       return new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' });
@@ -44,29 +45,36 @@ function MetricLineChart({
       return '';
     }
   });
+
   const rawValues = data.map((d) => {
-    const val = d ? d[valueKey] : null;
-    return typeof val === 'number' ? val : null;
+    if (!d) return null;
+    const n = Number(d[valueKey]);
+    if (!Number.isFinite(n)) return null;
+
+    // Treat 0 as “no data”, not as a real 0% sample
+    if (n === 0) return null;
+
+    return n;
   });
-  const hasData = rawValues.some((v) => typeof v === 'number');
 
-  const sanitizedValues = [];
-  for (let i = 0; i < rawValues.length; i += 1) {
-    const current = rawValues[i];
-    sanitizedValues.push(typeof current === 'number' ? current : (i > 0 ? sanitizedValues[i - 1] : 0));
-  }
+  const hasRealData = rawValues.some((v) => Number.isFinite(v));
 
-  const stepX = sanitizedValues.length > 1 ? innerW / (sanitizedValues.length - 1) : innerW;
+  // line goes to real value or 0 if missing
+  const lineValues = rawValues.map((v) => (Number.isFinite(v) ? v : 0));
+
+  const stepX = data.length > 1 ? innerW / (data.length - 1) : innerW;
   const x = (i) => margin.left + i * stepX;
   const y = (v) => margin.top + (innerH - (v / max) * innerH);
-  const polylinePoints = sanitizedValues.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+
+  const polylinePoints = hasRealData
+    ? lineValues.map((v, i) => `${x(i)},${y(v)}`).join(' ')
+    : '';
 
   const formatValue =
     typeof valueFormatter === 'function'
       ? valueFormatter
       : (v) => `${Number(v).toFixed(1)}%`;
 
-  // Always render axes + title. Only draw series when hasData === true.
   return (
     <div className="relative w-full h-40">
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
@@ -78,49 +86,123 @@ function MetricLineChart({
           </linearGradient>
         </defs>
 
+        {/* grid + axes */}
         {yTicks.map((t) => (
           <g key={t}>
-            <line x1={margin.left} y1={y(t)} x2={width - margin.right} y2={y(t)} stroke="currentColor" className="opacity-10" />
-            <text x={margin.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-current text-[10px] opacity-70">{t}</text>
+            <line
+              x1={margin.left}
+              y1={y(t)}
+              x2={width - margin.right}
+              y2={y(t)}
+              stroke="currentColor"
+              className="opacity-10"
+            />
+            <text
+              x={margin.left - 8}
+              y={y(t)}
+              textAnchor="end"
+              dominantBaseline="middle"
+              className="fill-current text-[10px] opacity-70"
+            >
+              {t}
+            </text>
           </g>
         ))}
 
-        <line x1={margin.left} y1={height - margin.bottom} x2={width - margin.right} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
-        <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
+        <line
+          x1={margin.left}
+          y1={height - margin.bottom}
+          x2={width - margin.right}
+          y2={height - margin.bottom}
+          stroke="currentColor"
+          className="opacity-40"
+        />
+        <line
+          x1={margin.left}
+          y1={margin.top}
+          x2={margin.left}
+          y2={height - margin.bottom}
+          stroke="currentColor"
+          className="opacity-40"
+        />
 
+        {/* X labels */}
         {labels.map((d, i) => (
-          <text key={`${d}-${i}`} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
+          <text
+            key={`${d}-${i}`}
+            x={x(i)}
+            y={height - margin.bottom + 16}
+            textAnchor="middle"
+            className="fill-current text-[10px] opacity-80"
+          >
+            {d}
+          </text>
         ))}
 
-        {hasData && (
-          <>
-            <polyline fill="none" stroke={`url(#${gradientId})`} strokeWidth="2.5" points={polylinePoints} />
-            {sanitizedValues.map((v, i) => (
-              <g key={i}>
-                <circle cx={x(i)} cy={y(v)} r={2.5} fill={dotColor} />
-                {typeof rawValues[i] === 'number' && (
-                  <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
-                    {formatValue(rawValues[i])}
-                  </text>
-                )}
-              </g>
-            ))}
-          </>
+        {/* line: real values + zeros */}
+        {hasRealData && (
+          <polyline
+            fill="none"
+            stroke={`url(#${gradientId})`}
+            strokeWidth="2.5"
+            points={polylinePoints}
+          />
         )}
 
-        <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">
+        {/* dots: blue + label for real samples, tiny gray dot at 0 for "no data" */}
+        {hasRealData &&
+          data.map((_, i) => {
+            const v = rawValues[i];
+            const hasSample = Number.isFinite(v);
+
+            if (hasSample) {
+              return (
+                <g key={i}>
+                  <circle cx={x(i)} cy={y(v)} r={2.5} fill={dotColor} />
+                  <text
+                    x={x(i)}
+                    y={y(v) - 8}
+                    textAnchor="middle"
+                    className="fill-current text-[10px] opacity-80"
+                  >
+                    {formatValue(v)}
+                  </text>
+                </g>
+              );
+            }
+
+            // no data that day -> just a small gray dot on the baseline, no "0.0%" label
+            return (
+              <circle
+                key={i}
+                cx={x(i)}
+                cy={y(0)}
+                r={2}
+                className="fill-gray-300 dark:fill-gray-600"
+              />
+            );
+          })}
+
+        {/* title */}
+        <text
+          x={width / 2}
+          y={12}
+          textAnchor="middle"
+          className="fill-current text-[11px] opacity-80"
+        >
           {chartTitle}
         </text>
       </svg>
 
-      {/* Subtle overlays */}
-      {!hasData && !loading && (
+      {!hasRealData && !loading && (
         <div className="absolute inset-0 flex items-center justify-center text-[11px] text-gray-500 dark:text-gray-400">
           {emptyMessage}
         </div>
       )}
       {loading && (
-        <div className="absolute right-2 top-2 text-[11px] text-gray-400 dark:text-gray-500">Loading…</div>
+        <div className="absolute right-2 top-2 text-[11px] text-gray-400 dark:text-gray-500">
+          Loading…
+        </div>
       )}
     </div>
   );
