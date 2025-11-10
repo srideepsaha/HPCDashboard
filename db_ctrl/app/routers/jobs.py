@@ -25,22 +25,37 @@ _overview_subs: list[dict] = []  # [{"q": queue, "user": str|None, "is_admin": b
 
 async def _broadcast_rows(rows: list[dict]):
     """Fan out raw rows to per-job subscribers + ping overview."""
-    job_ids = set()
+    job_last_row: dict[str, dict] = {}
+
     for r in rows:
         jid = r.get("job_id")
         if not jid:
             continue
-        job_ids.add(jid)
+
+        # persist notifications for job_start/job_end
+        try:
+            _insert_user_notification_from_row(r)
+        except Exception:
+            # don't let notifications break streams
+            pass
+
+        # per-job SSE subscribers
         for q in list(_job_subs.get(jid, [])):
             try:
                 q.put_nowait(r)
             except asyncio.QueueFull:
                 pass
-    for jid in job_ids:
-        await _broadcast_overview_card(jid)
+
+        # remember last row for this job_id
+        job_last_row[jid] = r
+
+    # overview SSE: send one card per job, enriched with the last ingested row
+    for jid, src_row in job_last_row.items():
+        await _broadcast_overview_card(jid, src_row)
 
 
-async def _broadcast_overview_card(job_id: str):
+
+async def _broadcast_overview_card(job_id: str, src_row: Optional[dict] = None):
     """Emit one row from vw_job_overview for dashboards/toasts."""
     rows = fetch_json_rows(
         "vw_job_overview", where_sql="job_id = %s", params=[job_id], order_sql="LIMIT 1"
@@ -48,6 +63,13 @@ async def _broadcast_overview_card(job_id: str):
     if not rows:
         return
     card = rows[0]
+
+    # NEW: annotate card with event/exit info from the ingest row if present
+    if src_row:
+        for key in ("event", "exit_status", "exit_reason", "su_actual"):
+            if key in src_row and src_row[key] is not None:
+                card[key] = src_row[key]
+
     for sub in list(_overview_subs):
         q, user, is_admin = sub["q"], sub["user"], sub["is_admin"]
         if is_admin or card.get("user_id") == user:
@@ -145,6 +167,53 @@ async def jobs_overview_stream(
 # =========================
 # Helpers
 # =========================
+
+def _insert_user_notification_from_row(row: dict):
+    """
+    Persist a notification for a job_start/job_end row into hpc_user_notification.
+    Expects:
+      - row['user_id']   (string user name, e.g. 'ss5270')
+      - row['job_id']
+      - row['event'] in {'job_start', 'job_end'}
+      - optionally row['exit_status']
+    """
+    user_id = (row.get("user_id") or "").strip()
+    job_id = (row.get("job_id") or "").strip()
+    event = row.get("event")
+
+    if not user_id or not job_id or event not in ("job_start", "job_end"):
+        return  # nothing to do
+
+    # Build the message + job_status we want to store
+    if event == "job_start":
+        message = f"Job {job_id} has started and is now running."
+        job_status = "active"
+    else:  # job_end
+        exit_status = row.get("exit_status")
+        success = False
+        try:
+            success = (exit_status is not None and int(exit_status) == 0)
+        except Exception:
+            success = False
+        status_text = "completed successfully" if success else "finished with errors"
+        message = f"Job {job_id} {status_text}."
+        job_status = "completed" if success else "incomplete"
+
+    # Insert into hpc_user_notification, resolving uid + jid from user_id / job_id
+    try:
+        execute_sql(
+            """
+            INSERT INTO hpc_user_notification (uid, message, related_id, created_at, read)
+            SELECT u.uid, %s, j.jid, NOW(), false
+            FROM hpc_user u
+            LEFT JOIN hpc_job j ON j.job_id = %s
+            WHERE u.user_id = %s
+            """,
+            (message, job_id, user_id),
+        )
+    except Exception:
+        # Never break ingest/SSE if notifications fail
+        pass
 
 def _last_end_from_overview(job_id: str) -> Optional[dict]:
     rows = fetch_json_rows(
@@ -760,6 +829,35 @@ def jobs_notifications(
         )
 
     return {"items": items}
+
+@router.post(
+    "/jobs/notifications/mark-read",
+    summary="Mark all notifications as read for the signed-in user",
+)
+def jobs_notifications_mark_read(
+    credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None,
+):
+    if not credentials:
+        raise HTTPException(401, "Auth required")
+
+    decoded = credentials.decoded
+    user_id = _identity(decoded)
+    if not user_id:
+        raise HTTPException(403, "Missing username in token")
+
+    execute_sql(
+        """
+        UPDATE hpc_user_notification n
+        SET read = true
+        FROM hpc_user u
+        WHERE n.uid = u.uid
+          AND u.user_id = %s
+          AND n.read = false
+        """,
+        (user_id,),
+    )
+
+    return {"status": "ok"}
 
 
 @router.get(

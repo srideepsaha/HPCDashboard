@@ -11,9 +11,6 @@ import { useClerk, RedirectToSignIn } from '@clerk/clerk-react';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import { API_BASE } from './api';
 
-import JobToasts from './components/JobToasts';
-import { useJobNotifications } from './hooks/useJobNotifications';
-
 /* ------------------- AuthReady wrapper ------------------- */
 // src/App.js (replace your current AuthReady with this)
 
@@ -223,11 +220,6 @@ function App() {
   const { signOut } = useClerk();
   const { isLoaded, isSignedIn } = useUser();
 
-  // Always call the hook — conditionally use its data instead
-  const jobNotifications = useJobNotifications();
-  const events = isLoaded && isSignedIn ? jobNotifications.events : [];
-  const dismiss = isLoaded && isSignedIn ? jobNotifications.dismiss : () => {};
-
   // Ask for native Notification permission once (optional)
   React.useEffect(() => {
     if ('Notification' in window && Notification.permission === 'default') {
@@ -242,7 +234,6 @@ function App() {
     return (
       <AuthReady>
         <DashboardHome />
-        <JobToasts items={events} onDismiss={dismiss} />
       </AuthReady>
     );
 
@@ -250,7 +241,6 @@ function App() {
     return (
       <AuthReady revalidateOnTabVisible={false}>
         <Profile />
-        <JobToasts items={events} onDismiss={dismiss} />
       </AuthReady>
     );
 
@@ -258,7 +248,6 @@ function App() {
     return (
       <AuthReady>
         <JobDetails />
-        <JobToasts items={events} onDismiss={dismiss} />
       </AuthReady>
     );
 
@@ -330,8 +319,7 @@ function App() {
           </footer>
         </div>
       </section>
-
-      <JobToasts items={events} onDismiss={dismiss} />
+      
     </main>
   );
 }

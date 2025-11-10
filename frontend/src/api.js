@@ -187,3 +187,19 @@ export async function fetchUserNotifications({ limit = 10 } = {}) {
   if (!res.ok) throw new Error(`/jobs/notifications failed: ${res.status}`);
   return res.json();
 }
+
+export async function markNotificationsRead() {
+  const res = await fetchWithAuth(`${API_BASE}/jobs/notifications/mark-read`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    // no body needed; the backend infers the user from the token
+  });
+
+  if (!res.ok) {
+    throw new Error(`/jobs/notifications/mark-read failed: ${res.status}`);
+  }
+
+  return res.json(); // e.g. { status: "ok" }
+}
