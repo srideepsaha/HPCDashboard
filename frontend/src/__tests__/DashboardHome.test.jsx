@@ -139,6 +139,7 @@ describe('DashboardHome', () => {
     api.fetchUserNotifications.mockResolvedValue(mockNotifications);
     api.postJobsBulkArray.mockResolvedValue({ inserted: 4 });
     api.openJobsOverviewStream.mockReturnValue({ close: jest.fn() });
+    api.markNotificationsRead.mockResolvedValue({ status: 'ok' });
 
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
