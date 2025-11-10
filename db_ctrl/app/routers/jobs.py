@@ -892,32 +892,50 @@ def jobs_cpu_efficiency(
         ),
         samples AS (
             SELECT
-                date_trunc('day', jd.t) AS day_bucket,
+                -- Treat jd.t as UTC, then convert to Australia/Sydney
+                (
+                    (jd.t AT TIME ZONE 'UTC')
+                    AT TIME ZONE 'Australia/Sydney'
+                )::date AS day_bucket,
                 CASE
                     WHEN cardinality(jd.allowed_cpus) > 0
                     THEN LEAST(GREATEST(jd.system_cpu_efficiency * 100, 0), 100)
                 END AS cpu_pct
             FROM vw_job_detail jd
             JOIN scoped_jobs sj ON sj.job_id = jd.job_id
-            WHERE jd.t >= (CURRENT_DATE - INTERVAL '6 days')
+            WHERE (
+                (jd.t AT TIME ZONE 'UTC') AT TIME ZONE 'Australia/Sydney'
+            )::date >= (
+                (NOW() AT TIME ZONE 'Australia/Sydney')::date - INTERVAL '6 days'
+            )
         )
-        SELECT day_bucket::date AS day, AVG(cpu_pct) AS avg_cpu_pct
+        SELECT day_bucket AS day, AVG(cpu_pct) AS avg_cpu_pct
         FROM samples
         GROUP BY day_bucket
         ORDER BY day_bucket;
     """
 
+
     rows = fetch_sql(query, tuple(params))
-    day_map = {}
+    day_map: Dict[date, Optional[float]] = {}
     for row in rows:
         day_val = row.get("day")
         avg = row.get("avg_cpu_pct")
         if day_val is None:
             continue
-        day_map[day_val] = None if avg is None else round(float(avg), 1)
+        try:
+            day_map[day_val] = None if avg is None else round(float(avg), 1)
+        except (TypeError, ValueError):
+            day_map[day_val] = None
 
-    today = date.today()
+    # Get "today" in Australia/Sydney from Postgres, not from the Python process
+    today_row = fetch_sql(
+        "SELECT (NOW() AT TIME ZONE 'Australia/Sydney')::date AS today",
+        ()
+    )
+    today = today_row[0]["today"]
     start = today - timedelta(days=6)
+
     points: List[Dict[str, Any]] = []
     for idx in range(7):
         current_day = start + timedelta(days=idx)
@@ -968,20 +986,30 @@ def jobs_memory_utilization(
         ),
         samples AS (
             SELECT
-                date_trunc('day', jd.t) AS day_bucket,
+                -- Treat jd.t as UTC, then convert to Australia/Sydney
+                (
+                    (jd.t AT TIME ZONE 'UTC')
+                    AT TIME ZONE 'Australia/Sydney'
+                )::date AS day_bucket,
                 CASE
                     WHEN jd.booked_mem_bytes > 0
-                    THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100) , 100)
+                    THEN LEAST(GREATEST((jd.rss_bytes_sum::double precision / jd.booked_mem_bytes) * 100.0, 0), 100)
                 END AS mem_pct
             FROM vw_job_detail jd
             JOIN scoped_jobs sj ON sj.job_id = jd.job_id
-            WHERE jd.t >= (CURRENT_DATE - INTERVAL '6 days')
+            WHERE (
+                (jd.t AT TIME ZONE 'UTC') AT TIME ZONE 'Australia/Sydney'
+            )::date >= (
+                (NOW() AT TIME ZONE 'Australia/Sydney')::date - INTERVAL '6 days'
+            )
         )
-        SELECT day_bucket::date AS day, AVG(mem_pct) AS avg_mem_pct
+        SELECT day_bucket AS day, AVG(mem_pct) AS avg_mem_pct
         FROM samples
         GROUP BY day_bucket
         ORDER BY day_bucket;
     """
+
+
 
     rows = fetch_sql(query, tuple(params))
     day_map: Dict[date, Optional[float]] = {}
@@ -995,8 +1023,14 @@ def jobs_memory_utilization(
         except (TypeError, ValueError):
             day_map[day_val] = None
 
-    today = date.today()
+    # "Today" according to Postgres in Australia/Sydney
+    today_row = fetch_sql(
+        "SELECT (NOW() AT TIME ZONE 'Australia/Sydney')::date AS today",
+        ()
+    )
+    today = today_row[0]["today"]
     start = today - timedelta(days=6)
+
     points: List[Dict[str, Any]] = []
     for idx in range(7):
         current_day = start + timedelta(days=idx)
