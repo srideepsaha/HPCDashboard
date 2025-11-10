@@ -26,7 +26,7 @@ export default function SignUp() {
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
   const [username, setUsername] = React.useState('');
-  const [email, setEmail] = React.useState('');            
+  const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
@@ -90,8 +90,8 @@ export default function SignUp() {
     setSubmitting(true);
     try {
       // 1) Create the sign-up with email + username + password
-      const created = await signUp.create({
-        emailAddress: email,     
+      await signUp.create({
+        emailAddress: email,
         username,
         password,
         firstName,
@@ -249,9 +249,8 @@ export default function SignUp() {
                     name="firstName"
                     type="text"
                     autoComplete="given-name"
-                    className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                      errors.firstName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                    }`}
+                    className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.firstName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                      }`}
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
                   />
@@ -267,9 +266,8 @@ export default function SignUp() {
                     name="lastName"
                     type="text"
                     autoComplete="family-name"
-                    className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                      errors.lastName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                    }`}
+                    className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.lastName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                      }`}
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
                   />
@@ -286,9 +284,8 @@ export default function SignUp() {
                   name="username"
                   type="text"
                   autoComplete="username"
-                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                    errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                  }`}
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                    }`}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   onBlur={() => {
@@ -312,9 +309,8 @@ export default function SignUp() {
                   name="email"
                   type="email"
                   autoComplete="email"
-                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                    errors.email ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                  }`}
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.email ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                    }`}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -331,9 +327,8 @@ export default function SignUp() {
                     name="password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="new-password"
-                    className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                      errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                    }`}
+                    className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                      }`}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
@@ -354,8 +349,8 @@ export default function SignUp() {
                       strength === 'strong'
                         ? 'text-green-600'
                         : strength === 'okay'
-                        ? 'text-yellow-600'
-                        : 'text-red-600'
+                          ? 'text-yellow-600'
+                          : 'text-red-600'
                     }
                   >
                     {strength}
@@ -374,9 +369,8 @@ export default function SignUp() {
                     name="confirmPassword"
                     type={showConfirm ? 'text' : 'password'}
                     autoComplete="new-password"
-                    className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                      errors.confirmPassword ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                    }`}
+                    className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.confirmPassword ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                      }`}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                   />
@@ -405,11 +399,11 @@ export default function SignUp() {
                   />
                   <span>
                     I agree to the{' '}
-                    <a className="underline hover:text-blue-600" href="#">
+                    <a className="underline hover:text-blue-600" href="/terms">
                       Terms
                     </a>{' '}
                     and{' '}
-                    <a className="underline hover:text-blue-600" href="#">
+                    <a className="underline hover:text-blue-600" href="/privacy">
                       Privacy Policy
                     </a>
                     .
@@ -421,9 +415,8 @@ export default function SignUp() {
               <button
                 type="submit"
                 disabled={disabled}
-                className={`w-full mt-2 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white disabled:opacity-60 disabled:cursor-not-allowed dark:focus-visible:ring-offset-gray-800 ${
-                  submitting ? 'cursor-wait' : ''
-                }`}
+                className={`w-full mt-2 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white disabled:opacity-60 disabled:cursor-not-allowed dark:focus-visible:ring-offset-gray-800 ${submitting ? 'cursor-wait' : ''
+                  }`}
               >
                 {submitting ? 'Creating...' : 'Create account'}
               </button>
