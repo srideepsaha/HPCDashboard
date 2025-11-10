@@ -1,3 +1,5 @@
+/* eslint-disable testing-library/no-container */
+/* eslint-disable testing-library/no-node-access */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ResourceGauge from '../components/ResourceGauge';
@@ -18,21 +20,21 @@ describe('ResourceGauge', () => {
   });
 
   it('applies green color for high values (>= 70%)', () => {
-    const { container } = render(<ResourceGauge value={80} maxValue={100} />);
+    render(<ResourceGauge value={80} maxValue={100} />);
 
     const percentage = screen.getByText('80.0%');
     expect(percentage.className).toContain('text-green-600');
   });
 
   it('applies yellow color for medium values (30-69%)', () => {
-    const { container } = render(<ResourceGauge value={50} maxValue={100} />);
+    render(<ResourceGauge value={50} maxValue={100} />);
 
     const percentage = screen.getByText('50.0%');
     expect(percentage.className).toContain('text-yellow-500');
   });
 
   it('applies red color for low values (< 30%)', () => {
-    const { container } = render(<ResourceGauge value={20} maxValue={100} />);
+    render(<ResourceGauge value={20} maxValue={100} />);
 
     const percentage = screen.getByText('20.0%');
     expect(percentage.className).toContain('text-red-500');
