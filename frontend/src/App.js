@@ -159,23 +159,6 @@ function ErrorScreen({ message, onRetry, onSignOut }) {
   );
 }
 
-/* ------------------- SignedInUsername ------------------- */
-function SignedInUsername() {
-  const { user } = useUser();
-  if (!user) return null;
-  const name =
-    user.username ||
-    user.fullName ||
-    (user.primaryEmailAddress && user.primaryEmailAddress.emailAddress) ||
-    user.id;
-
-  return (
-    <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
-      Signed in as <span className="font-medium">{name}</span>
-    </p>
-  );
-}
-
 /* ------------------- Main App ------------------- */
 function App() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
