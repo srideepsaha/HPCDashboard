@@ -218,7 +218,7 @@ function SignedInUsername() {
 function App() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const { signOut } = useClerk();
-  const { isLoaded, isSignedIn } = useUser();
+  const { isSignedIn } = useUser();
 
   // Ask for native Notification permission once (optional)
   React.useEffect(() => {
