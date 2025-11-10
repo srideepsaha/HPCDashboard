@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  postJobsBulkArray,
   fetchJobsOverview,
   fetchDashboardKpis,
   fetchCpuEfficiencySeries,
@@ -269,7 +268,6 @@ export default function DashboardHome() {
     };
   }, [getToken]);
 
-  const [isPosting, setIsPosting] = React.useState(false);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const { theme, toggleTheme } = useTheme();
   const { signOut } = useClerk();
