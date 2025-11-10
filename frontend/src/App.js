@@ -159,44 +159,6 @@ function ErrorScreen({ message, onRetry, onSignOut }) {
   );
 }
 
-/* ------------------- TestAuthButton ------------------- */
-function TestAuthButton() {
-  const { getToken } = useAuth();
-  const [username, setUsername] = React.useState(null);
-
-  const testAuth = async () => {
-    try {
-      const token = await getToken({ template: 'Authentication', skipCache: true });
-      const res = await fetch(`${API_BASE}/whoami`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      console.log('Backend says:', data);
-      setUsername(data?.claims?.username || null);
-      alert(`Backend says: ${JSON.stringify(data, null, 2)}`);
-    } catch (err) {
-      console.error('Auth test failed:', err);
-      alert('Auth test failed. Check console for details.');
-    }
-  };
-
-  return (
-    <div className="inline-flex flex-col items-center">
-      <button
-        onClick={testAuth}
-        className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md mt-4"
-      >
-        Test Backend Auth
-      </button>
-      {username && (
-        <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
-          DEBUG: Backend sent username <span className="font-medium">{username}</span>
-        </p>
-      )}
-    </div>
-  );
-}
-
 /* ------------------- SignedInUsername ------------------- */
 function SignedInUsername() {
   const { user } = useUser();
@@ -304,13 +266,6 @@ function App() {
               Sign In
             </button>
           </div>
-
-          {isSignedIn && (
-            <div className="mt-6 text-center">
-              <TestAuthButton />
-              <SignedInUsername />
-            </div>
-          )}
 
           <footer className="mt-8 text-center">
             <p className="text-xs text-gray-500 dark:text-gray-400">
