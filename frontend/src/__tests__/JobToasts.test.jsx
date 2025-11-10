@@ -1,5 +1,7 @@
+/* eslint-disable testing-library/no-container */
+/* eslint-disable testing-library/no-node-access */
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import JobToasts from '../components/JobToasts';
 
@@ -153,7 +155,7 @@ describe('JobToasts', () => {
 
   it('renders close icon in dismiss button', () => {
     const items = [{ job_id: '12345.gadi-pbs' }];
-    const { container } = render(<JobToasts items={items} onDismiss={mockOnDismiss} />);
+    render(<JobToasts items={items} onDismiss={mockOnDismiss} />);
 
     const dismissButton = screen.getByLabelText('Dismiss');
     const closeIcon = dismissButton.querySelector('svg');
