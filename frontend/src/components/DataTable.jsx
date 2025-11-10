@@ -1,5 +1,6 @@
 // src/components/DataTable.jsx
 import React from 'react';
+import { formatBytes } from '../utils/jobMetrics';
 
 const headers = [
   { key: 'event', label: 'Type' },
@@ -47,6 +48,14 @@ export default function DataTable({ rows }) {
 
     if (key === 't') {
       return formatTimestamp(value);
+    }
+
+    if (key === 'rss_bytes_sum' && Number.isFinite(value)) {
+      return formatBytes(value);
+    }
+
+    if (key === 'booked_mem_bytes' && Number.isFinite(value)) {
+      return formatBytes(value);
     }
 
     if (key === 'cpu_eff_pct' && Number.isFinite(value)) {
