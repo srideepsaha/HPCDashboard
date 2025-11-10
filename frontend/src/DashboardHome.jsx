@@ -929,83 +929,6 @@ export default function DashboardHome() {
     }
   }, [showNotifications, refreshNotifications]);
 
-  // Send sample rows: job_start -> logs -> job_end
-  const handleSendSample = async () => {
-    if (isPosting) return;
-    setIsPosting(true);
-    const ingestToken = (sessionStorage.getItem('hpc_ingest_token') || '').trim();
-    if (!ingestToken) {
-      alert('Enter an ingest token in the "New Job" dialog before sending samples.');
-      setIsPosting(false);
-      return;
-    }
-    const rows = [
-      // job_start (REQUIRED)
-      {
-        event: "job_start",
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        queue: "normal-exec",
-        job_name: "mpi_pi",
-        project: "nf33",
-        booked_walltime: "00:10:00",
-        booked_mem: "4294967296b",
-        t: 1759922070.0
-      },
-      // logs
-      {
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        queue: "normal-exec",
-        job_name: "mpi_pi",
-        project: "nf33",
-        t: 1759922070.2453945,
-        allowed_cpus: [36, 37, 38, 39],
-        cpu_pct_sum: 280.513,
-        rss_bytes_sum: 149229568,
-        n_procs: 10,
-        system_percpu_pct: [70.0, 68.0, 71.5, 69.0],
-        tree_percpu_pct: [68.0, 67.5, 70.2, 69.3],
-        system_cpu_efficiency: 280.5
-      },
-      {
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        queue: "normal-exec",
-        job_name: "mpi_pi",
-        project: "nf33",
-        t: 1759922070.747178,
-        allowed_cpus: [36, 37, 38, 39],
-        cpu_pct_sum: 253.988,
-        rss_bytes_sum: 557727744,
-        n_procs: 9,
-        system_percpu_pct: [63.0, 61.0, 65.5, 64.0],
-        tree_percpu_pct: [62.5, 60.2, 64.8, 63.5],
-        system_cpu_efficiency: 254.0
-      },
-      // job_end
-      {
-        event: "job_end",
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        t: 1759922135.0,
-        exit_status: 0,
-        exit_reason: "finished",
-        su_actual: 0.05
-      }
-    ];
-    try {
-      const result = await postJobsBulkArray(rows, ingestToken);
-      console.log("Bulk insert result:", result);
-      alert(`Inserted ${result.inserted} rows into job_insert_buffer`);
-    } catch (err) {
-      console.error(err);
-      alert(`Insert failed: ${err.message}`);
-    } finally {
-      setIsPosting(false);
-    }
-  };
-
   // quick view jobs
   const handleViewData = async () => {
     try {
@@ -1099,16 +1022,6 @@ export default function DashboardHome() {
               title="GET /api/jobs"
             >
               View jobs
-            </button>
-
-            {/* optional: send sample */}
-            <button
-              onClick={handleSendSample}
-              disabled={isPosting}
-              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-              title="POST sample to /api/ingest/buffer/bulk"
-            >
-              {isPosting ? 'Posting…' : 'Send sample'}
             </button>
 
             <button onClick={toggleTheme} className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600" title="Toggle dark mode">
