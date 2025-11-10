@@ -1,5 +1,6 @@
+/* eslint-disable testing-library/no-wait-for-multiple-assertions */
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DashboardHome from '../DashboardHome';
 import * as api from '../api';
@@ -166,8 +167,8 @@ describe('DashboardHome', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/welcome back, john doe/i)).toBeInTheDocument();
-      expect(screen.getByText(/last login:/i)).toBeInTheDocument();
     });
+    expect(screen.getByText(/last login:/i)).toBeInTheDocument();
   });
 
   it('displays KPI cards with correct values', async () => {
@@ -175,10 +176,10 @@ describe('DashboardHome', () => {
 
     await waitFor(() => {
       expect(screen.getByText('150')).toBeInTheDocument(); // Total jobs
-      expect(screen.getByText('12')).toBeInTheDocument(); // Active jobs
-      expect(screen.getByText('75.5%')).toBeInTheDocument(); // CPU efficiency
-      expect(screen.getByText('62.3%')).toBeInTheDocument(); // Memory utilized
     });
+    expect(screen.getByText('12')).toBeInTheDocument(); // Active jobs
+    expect(screen.getByText('75.5%')).toBeInTheDocument(); // CPU efficiency
+    expect(screen.getByText('62.3%')).toBeInTheDocument(); // Memory utilized
 
     expect(screen.getByText('Total jobs')).toBeInTheDocument();
     expect(screen.getByText('Active jobs')).toBeInTheDocument();
@@ -198,8 +199,8 @@ describe('DashboardHome', () => {
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
-      expect(screen.getByText('test_job_2')).toBeInTheDocument();
     });
+    expect(screen.getByText('test_job_2')).toBeInTheDocument();
 
     expect(screen.getByText('123.gadi-pbs')).toBeInTheDocument();
     expect(screen.getByText('124.gadi-pbs')).toBeInTheDocument();
@@ -219,8 +220,8 @@ describe('DashboardHome', () => {
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
-      expect(screen.queryByText('test_job_2')).not.toBeInTheDocument();
     });
+    expect(screen.queryByText('test_job_2')).not.toBeInTheDocument();
   });
 
   it('filters jobs by name', async () => {
@@ -236,8 +237,8 @@ describe('DashboardHome', () => {
 
     await waitFor(() => {
       expect(screen.queryByText('test_job_1')).not.toBeInTheDocument();
-      expect(screen.getByText('test_job_2')).toBeInTheDocument();
     });
+    expect(screen.getByText('test_job_2')).toBeInTheDocument();
   });
 
   it('clears job filters', async () => {
@@ -262,8 +263,8 @@ describe('DashboardHome', () => {
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
-      expect(screen.getByText('test_job_2')).toBeInTheDocument();
     });
+    expect(screen.getByText('test_job_2')).toBeInTheDocument();
   });
 
   it('navigates to job details when clicking job row', async () => {
@@ -274,6 +275,7 @@ describe('DashboardHome', () => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
     });
 
+    // eslint-disable-next-line testing-library/no-node-access
     const jobRow = screen.getByText('test_job_1').closest('tr');
     await user.click(jobRow);
 
@@ -372,6 +374,7 @@ describe('DashboardHome', () => {
       expect(screen.getByText('Job 123.gadi-pbs completed')).toBeInTheDocument();
     });
 
+    // eslint-disable-next-line testing-library/no-node-access
     const notification = screen.getByText('Job 123.gadi-pbs completed').closest('button');
     await user.click(notification);
 
