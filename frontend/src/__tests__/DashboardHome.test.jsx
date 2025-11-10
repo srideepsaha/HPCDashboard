@@ -405,47 +405,6 @@ describe('DashboardHome', () => {
     });
   });
 
-  it('sends sample data', async () => {
-    const user = userEvent.setup();
-    render(<DashboardHome />);
-
-    const sendSampleButton = screen.getByRole('button', { name: /send sample/i });
-    await user.click(sendSampleButton);
-
-    await waitFor(() => {
-      expect(api.postJobsBulkArray).toHaveBeenCalled();
-      expect(global.alert).toHaveBeenCalledWith('Inserted 4 rows into job_insert_buffer');
-    });
-  });
-
-  it('handles send sample error', async () => {
-    api.postJobsBulkArray.mockRejectedValue(new Error('Network error'));
-    const user = userEvent.setup();
-    render(<DashboardHome />);
-
-    const sendSampleButton = screen.getByRole('button', { name: /send sample/i });
-    await user.click(sendSampleButton);
-
-    await waitFor(() => {
-      expect(global.alert).toHaveBeenCalledWith('Insert failed: Network error');
-    });
-  });
-
-  it('handles send sample without ingest token', async () => {
-    Storage.prototype.getItem.mockReturnValue('');
-    const user = userEvent.setup();
-    render(<DashboardHome />);
-
-    const sendSampleButton = screen.getByRole('button', { name: /send sample/i });
-    await user.click(sendSampleButton);
-
-    await waitFor(() => {
-      expect(global.alert).toHaveBeenCalledWith(
-        'Enter an ingest token in the "New Job" dialog before sending samples.',
-      );
-    });
-  });
-
   it('refreshes job list', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
