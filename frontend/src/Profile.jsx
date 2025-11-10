@@ -15,7 +15,7 @@ export default function Profile() {
 
   // ------- Clerk-derived basics -------
   const firstName = user?.firstName || '';
-  const lastName  = user?.lastName  || '';
+  const lastName = user?.lastName || '';
   const displayName =
     (firstName || lastName)
       ? `${firstName} ${lastName}`.trim()
@@ -103,12 +103,20 @@ export default function Profile() {
   }
 
   // ------- Forgot password (email code) – optional helper -------
+  // Note: These are currently unused but may be needed for future password reset functionality
+  // eslint-disable-next-line no-unused-vars
   const [resetEmail, setResetEmail] = React.useState('');
+  // eslint-disable-next-line no-unused-vars
   const [resetCodeSent, setResetCodeSent] = React.useState(false);
+  // eslint-disable-next-line no-unused-vars
   const [resetCode, setResetCode] = React.useState('');
+  // eslint-disable-next-line no-unused-vars
   const [resetNewPassword, setResetNewPassword] = React.useState('');
+  // eslint-disable-next-line no-unused-vars
   const [resetting, setResetting] = React.useState(false);
+  // eslint-disable-next-line no-unused-vars
   const [resetMsg, setResetMsg] = React.useState('');
+  // eslint-disable-next-line no-unused-vars
   const [resetErr, setResetErr] = React.useState('');
 
   function mapResetErr(err) {
@@ -120,6 +128,7 @@ export default function Profile() {
     return long || 'There was a problem processing your reset.';
   }
 
+  // eslint-disable-next-line no-unused-vars
   async function startReset(e) {
     e.preventDefault();
     setResetErr(''); setResetMsg('');
@@ -136,6 +145,7 @@ export default function Profile() {
     }
   }
 
+  // eslint-disable-next-line no-unused-vars
   async function finishReset(e) {
     e.preventDefault();
     setResetErr(''); setResetMsg('');
