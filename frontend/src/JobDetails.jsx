@@ -21,6 +21,19 @@ const parseMemToBytes = (s) => {
   return num; // "b" or plain number
 };
 
+/** Format bytes to a human-readable string */
+const formatBytes = (bytes) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v.toFixed(1)} ${units[i]}`;
+};
+
 const normalizeCpuList = (val) => {
   if (Array.isArray(val)) return val;
   if (typeof val === 'string') {
@@ -588,6 +601,27 @@ export default function JobDetails() {
   const avgCpu = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length : 0;
   const avgMem = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length : 0;
 
+  // Recommended booked resources for next run:
+  // recommended = (percentage used + 2) * booked / 100
+  const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
+  const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
+
+  // raw factors from the formula
+  const rawCpuFactor = Math.max(0, (avgCpu + 2) / 100);   // (used% + 2) as 0–1 factor
+  const rawMemFactor = Math.max(0, (avgMem + 2) / 100);
+
+  // apply cap at 100% of current booking
+  const cpuFactor = Math.min(rawCpuFactor, 1);
+  const memFactor = Math.min(rawMemFactor, 1);
+
+  const recommendedCpuCount = bookedCpuCount
+    ? Math.max(1, Math.round(bookedCpuCount * cpuFactor))
+    : null;
+
+  const recommendedMemBytes = bookedMemBytes
+    ? bookedMemBytes * memFactor
+    : null;
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* Header */}
@@ -679,6 +713,140 @@ export default function JobDetails() {
                   <div className="text-sm mt-0.5">
                     {exitReason ? exitReason : (isSuccess ? 'Success' : 'Failure')}
                     {typeof exitStatus === 'number' ? ` (exit ${exitStatus})` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Resource recommendations based on avg utilisation, only once the job has ended */}
+          {lastEnd && derivedSeries.length > 0 && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                  Resource Recommendations
+                </h2>
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                  Auto-tuned from this run
+                </span>
+              </div>
+
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
+                Based on this job&apos;s average utilisation, recommended future requests are computed as:&nbsp;
+                <span className="inline-block px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 font-mono text-xs">
+                  (percentage used + 2) × booked / 100
+                </span>
+                .
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+                {/* CPU card */}
+                <div className="rounded-lg border border-blue-100 dark:border-blue-900/50 bg-blue-50/40 dark:bg-blue-950/20 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                      <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        CPU 
+                      </span>
+                    </div>
+                    {bookedCpuCount ? (
+                      <span className="text-xs text-blue-700/80 dark:text-blue-300/80">
+                        Booked: <span className="font-mono font-semibold">{bookedCpuCount}</span> cores
+                      </span>
+                    ) : (
+                      <span className="text-xs text-blue-700/80 dark:text-blue-300/80">No CPU booking info</span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 text-gray-700 dark:text-gray-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Average used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {bookedCpuCount
+                          ? `${((avgCpu / 100) * bookedCpuCount).toFixed(2)} cores`
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Recommended next request
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {recommendedCpuCount != null ? `${recommendedCpuCount} cores` : '—'}
+                      </span>
+                    </div>
+
+                    {bookedCpuCount && recommendedCpuCount != null && (
+                      <div className="mt-2">
+                        <div className="h-1.5 w-full rounded-full bg-blue-100 dark:bg-blue-950 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-blue-500 dark:bg-blue-400 transition-all"
+                            style={{ width: `${Math.min(cpuFactor * 100, 100).toFixed(1)}%` }}
+                          />
+                        </div>
+                        <p className="mt-1 text-xs text-blue-800/80 dark:text-blue-200/80">
+                          Using {(cpuFactor * 100).toFixed(1)}% of current booking next time.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Memory card */}
+                <div className="rounded-lg border border-purple-100 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/20 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                      <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        Memory 
+                      </span>
+                    </div>
+                    {bookedMemBytes ? (
+                      <span className="text-xs text-purple-700/80 dark:text-purple-300/80">
+                        Booked: <span className="font-mono font-semibold">{formatBytes(bookedMemBytes)}</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-purple-700/80 dark:text-purple-300/80">No memory booking info</span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 text-gray-700 dark:text-gray-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Average used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        {bookedMemBytes
+                          ? formatBytes((avgMem / 100) * bookedMemBytes)
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Recommended next request
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        {recommendedMemBytes != null ? formatBytes(recommendedMemBytes) : '—'}
+                      </span>
+                    </div>
+
+                    {bookedMemBytes && recommendedMemBytes != null && (
+                      <div className="mt-2">
+                        <div className="h-1.5 w-full rounded-full bg-purple-100 dark:bg-purple-950 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-purple-500 dark:bg-purple-400 transition-all"
+                            style={{ width: `${Math.min(memFactor * 100, 100).toFixed(1)}%` }}
+                          />
+                        </div>
+                        <p className="mt-1 text-xs text-purple-800/80 dark:text-purple-200/80">
+                          Using {(memFactor * 100).toFixed(1)}% of current booking next time.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
