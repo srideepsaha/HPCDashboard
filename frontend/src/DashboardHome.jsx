@@ -8,6 +8,7 @@ import {
   fetchUserNotifications,
   API_BASE,
   openJobsOverviewStream,
+  markNotificationsRead,
 } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
@@ -240,6 +241,7 @@ export default function DashboardHome() {
   const [notifications, setNotifications] = React.useState([]);
   const [notificationsLoading, setNotificationsLoading] = React.useState(false);
   const [notificationsError, setNotificationsError] = React.useState(null);
+  const [badgeCount, setBadgeCount] = React.useState(0);
   const [jobFilters, setJobFilters] = React.useState({
     jobId: '',
     name: '',
@@ -493,19 +495,48 @@ export default function DashboardHome() {
     [applyOverviewCard, deriveRowsFromMap],
   );
 
-  const refreshNotifications = React.useCallback(async () => {
-    setNotificationsLoading(true);
-    setNotificationsError(null);
-    try {
-      const data = await fetchUserNotifications({ limit: 20 });
-      const items = Array.isArray(data?.items) ? data.items : [];
-      setNotifications(items);
-    } catch (err) {
-      setNotificationsError(err?.message || 'Failed to load notifications');
-    } finally {
-      setNotificationsLoading(false);
+  const refreshNotifications = React.useCallback(
+    async ({ preserveBadge = false } = {}) => {
+      setNotificationsLoading(true);
+      setNotificationsError(null);
+      try {
+        const data = await fetchUserNotifications({ limit: 20 });
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setNotifications(items);
+
+        if (!preserveBadge) {
+          const unread = items.filter((n) => n && n.read === false).length;
+          setBadgeCount(unread);
+        }
+      } catch (err) {
+        setNotificationsError(err?.message || 'Failed to load notifications');
+      } finally {
+        setNotificationsLoading(false);
+      }
+    },
+    [],
+  );
+
+  const handleBellClick = () => {
+    const opening = !showNotifications;
+    setShowNotifications(opening);
+
+    if (opening && badgeCount > 0) {
+      // optimistic UI: clear badge right away
+      setBadgeCount(0);
+
+      // tell backend they're read, then refresh list (badge preserved = 0)
+      markNotificationsRead()
+        .then(() => {
+          // pull latest from backend; keep badge as-is
+          refreshNotifications({ preserveBadge: true }).catch(() => {});
+        })
+        .catch(() => {
+          // if you want, restore badge on error:
+          // setBadgeCount((prev) => Math.max(prev, 1));
+        });
     }
-  }, []);
+  };
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
@@ -645,6 +676,34 @@ export default function DashboardHome() {
           applyOverviewCard(card);
           if (!closed) setRowsIfChanged();
 
+          // Live notifications backed by DB
+          const evType = card?.event;
+          if (evType === 'job_start' || evType === 'job_end') {
+            // optimistically bump badge
+            setBadgeCount((prev) => prev + 1);
+
+            // refresh list from backend, but don't override the badge we just set
+            refreshNotifications({ preserveBadge: true }).catch(() => {});
+
+            // OPTIONAL: browser Notification API (you already had this)
+            if (typeof window !== 'undefined' && 'Notification' in window) {
+              const jobId = card?.job_id || card?.jobid;
+              const message =
+                evType === 'job_start'
+                  ? `Job ${jobId} has started and is now running.`
+                  : (Number(card?.exit_status) === 0
+                      ? `Job ${jobId} completed successfully.`
+                      : `Job ${jobId} finished with errors.`);
+              try {
+                if (Notification.permission === 'granted') {
+                  new Notification('HPC job update', { body: message });
+                }
+              } catch {
+                // ignore
+              }
+            }
+          }
+
           try {
             const id = String(card?.job_id || card?.jobid || '');
             if (!id) return;
@@ -751,13 +810,6 @@ export default function DashboardHome() {
       isConnectedRef.current = false;
     };
 
-    window.addEventListener('focus', () => {
-      if (!isConnectedRef.current) {
-        console.info('Window focus — reconnecting live stream');
-        connect();
-      }
-    });
-
     // initial connect
     connect();
 
@@ -793,7 +845,7 @@ export default function DashboardHome() {
       window.removeEventListener('pagehide', onPageHide);
       cleanupHandle();
     };
-  }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs, loadKpis, softRefreshCharts, inferBucketFromCard]);
+  }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs, loadKpis, softRefreshCharts, inferBucketFromCard, refreshNotifications]);
 
 
 
@@ -803,7 +855,7 @@ export default function DashboardHome() {
 
   React.useEffect(() => {
     if (showNotifications) {
-      refreshNotifications().catch(() => { });
+      refreshNotifications({ preserveBadge: true }).catch(() => {});
     }
   }, [showNotifications, refreshNotifications]);
 
@@ -933,9 +985,6 @@ export default function DashboardHome() {
     { label: 'Avg memory utilized', value: displayValue(kpiData.avgMemoryUtilized, formatPercent) },
   ];
 
-  const notificationCount = notifications.length;
-  const unreadNotifications = notifications.filter((n) => n && n.read === false).length;
-  const badgeCount = unreadNotifications || notificationCount;
   const notificationBadge = badgeCount > 99 ? '99+' : String(badgeCount);
 
   const formatNotificationTime = (iso) => {
@@ -1014,7 +1063,7 @@ export default function DashboardHome() {
             {/* Notifications Bell */}
             <div className="relative">
               <button
-                onClick={() => setShowNotifications(!showNotifications)}
+                onClick={handleBellClick}
                 className="relative inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 transition-colors"
                 title="Notifications"
               >
@@ -1366,4 +1415,3 @@ export default function DashboardHome() {
     </div>
   );
 }
-
