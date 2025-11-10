@@ -14,9 +14,6 @@ import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 import { useClerk, useAuth, useUser } from '@clerk/clerk-react';
 
-// Mock user and data
-const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
-
 function MetricLineChart({
   points,
   loading,
@@ -148,13 +145,13 @@ export default function DashboardHome() {
   const [isAdmin, setIsAdmin] = React.useState(false);
 
   const firstName = user?.firstName || '';
-  const lastName  = user?.lastName  || '';
+  const lastName = user?.lastName || '';
   const displayName =
     (firstName || lastName)
       ? `${firstName} ${lastName}`.trim()
       : (user?.username ||
-         user?.primaryEmailAddress?.emailAddress ||
-         user?.id);
+        user?.primaryEmailAddress?.emailAddress ||
+        user?.id);
 
   const initials = (firstName || lastName)
     ? `${firstName?.[0] || ''}${lastName?.[0] || ''}`.toUpperCase()
@@ -362,15 +359,6 @@ export default function DashboardHome() {
     return arr.slice(0, 4); // show the last 4, like before
   }, []);
 
-  function asPercent(val) {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    if (!Number.isFinite(num)) return null;
-    const pct = (num > 0 && num <= 1) ? num * 100 : num; // auto-detect ratio 0..1
-    const clamped = Math.max(0, Math.min(100, pct));
-    return Number(clamped.toFixed(1));
-  }
-
   const normalizeOverviewJob = React.useCallback((item) => {
     if (!item || typeof item !== 'object') return null;
 
@@ -529,7 +517,7 @@ export default function DashboardHome() {
       markNotificationsRead()
         .then(() => {
           // pull latest from backend; keep badge as-is
-          refreshNotifications({ preserveBadge: true }).catch(() => {});
+          refreshNotifications({ preserveBadge: true }).catch(() => { });
         })
         .catch(() => {
           // if you want, restore badge on error:
@@ -594,10 +582,10 @@ export default function DashboardHome() {
       }
     };
 
-     if (chartsEnabled) {
-       loadCpu();
-       loadMemory();
-     }
+    if (chartsEnabled) {
+      loadCpu();
+      loadMemory();
+    }
 
     return () => {
       cancelled = true;
@@ -653,8 +641,8 @@ export default function DashboardHome() {
 
           // snap back to server truth for list & KPIs
           await Promise.all([
-            refreshRecentJobs({ suppressLoading: true }).catch(() => {}),
-            loadKpis().catch(() => {}),
+            refreshRecentJobs({ suppressLoading: true }).catch(() => { }),
+            loadKpis().catch(() => { }),
           ]);
 
           // Seed baseline from the current table snapshot
@@ -683,7 +671,7 @@ export default function DashboardHome() {
             setBadgeCount((prev) => prev + 1);
 
             // refresh list from backend, but don't override the badge we just set
-            refreshNotifications({ preserveBadge: true }).catch(() => {});
+            refreshNotifications({ preserveBadge: true }).catch(() => { });
 
             // OPTIONAL: browser Notification API (you already had this)
             if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -692,8 +680,8 @@ export default function DashboardHome() {
                 evType === 'job_start'
                   ? `Job ${jobId} has started and is now running.`
                   : (Number(card?.exit_status) === 0
-                      ? `Job ${jobId} completed successfully.`
-                      : `Job ${jobId} finished with errors.`);
+                    ? `Job ${jobId} completed successfully.`
+                    : `Job ${jobId} finished with errors.`);
               try {
                 if (Notification.permission === 'granted') {
                   new Notification('HPC job update', { body: message });
@@ -708,87 +696,87 @@ export default function DashboardHome() {
             const id = String(card?.job_id || card?.jobid || '');
             if (!id) return;
 
-          // Use smarter inference for frames that don't include job_status
-          const newB = inferBucketFromCard(card);
-          const prevB = lastBucketByIdRef.current.get(id);
+            // Use smarter inference for frames that don't include job_status
+            const newB = inferBucketFromCard(card);
+            const prevB = lastBucketByIdRef.current.get(id);
 
-          // Establish baseline for unseen job ids (first sighting)
-          if (prevB === undefined) {
-            lastBucketByIdRef.current.set(id, newB);
+            // Establish baseline for unseen job ids (first sighting)
+            if (prevB === undefined) {
+              lastBucketByIdRef.current.set(id, newB);
 
-            // If the very first frame we ever see for this job is ACTIVE,
-            // bump activeJobs immediately so the KPI reflects reality even if /jobs or /kpis lag.
-            if (newB === 'active' && !sawActiveRef.current.has(id)) {
+              // If the very first frame we ever see for this job is ACTIVE,
+              // bump activeJobs immediately so the KPI reflects reality even if /jobs or /kpis lag.
+              if (newB === 'active' && !sawActiveRef.current.has(id)) {
+                sawActiveRef.current.add(id);
+                setKpiData(prev => ({
+                  ...prev,
+                  activeJobs: Number(prev.activeJobs || 0) + 1,
+                }));
+              }
+
+              // Cold-start edge case: first frame is already terminal
+              if (isTerminal(newB) && !countedIntoTotalRef.current.has(id)) {
+                countedIntoTotalRef.current.add(id);
+
+                // If we had seen this job active, decrement the local active count
+                if (sawActiveRef.current.has(id)) {
+                  setKpiData(prev => ({
+                    ...prev,
+                    activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
+                  }));
+                }
+
+                // Turn charts on and refresh from backend truth (terminal-only totals)
+                setChartsEnabled(true);
+                loadKpis().catch(() => { });
+                softRefreshCharts();
+              }
+
+              return;
+            }
+
+            const nowTerminal = isTerminal(newB);
+            const wasActive = prevB === 'active';
+
+            // Increment on first sighting of active (prevB may be undefined)
+            if (newB === 'active' && prevB !== 'active') {
               sawActiveRef.current.add(id);
-              setKpiData(prev => ({
+              setKpiData((prev) => ({
                 ...prev,
                 activeJobs: Number(prev.activeJobs || 0) + 1,
               }));
             }
 
-            // Cold-start edge case: first frame is already terminal
-            if (isTerminal(newB) && !countedIntoTotalRef.current.has(id)) {
-              countedIntoTotalRef.current.add(id);
+            // Decrement when leaving active into a non-terminal state
+            if (prevB !== undefined && wasActive && newB !== 'active' && !nowTerminal) {
+              setKpiData((prev) => ({
+                ...prev,
+                activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
+              }));
+            }
 
-              // If we had seen this job active, decrement the local active count
-              if (sawActiveRef.current.has(id)) {
+            // Handle terminal transitions
+            if (prevB !== undefined && nowTerminal && prevB !== newB) {
+              if (!countedIntoTotalRef.current.has(id)) {
+                countedIntoTotalRef.current.add(id);
+              }
+
+              if (wasActive || sawActiveRef.current.has(id)) {
                 setKpiData(prev => ({
                   ...prev,
                   activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
                 }));
               }
 
-              // Turn charts on and refresh from backend truth (terminal-only totals)
+              // Enable charts (if not already) and refresh KPIs/charts from backend
               setChartsEnabled(true);
-              loadKpis().catch(() => {});
+              loadKpis().catch(() => { });
               softRefreshCharts();
             }
 
-            return;
-          }
-
-          const nowTerminal = isTerminal(newB);
-          const wasActive = prevB === 'active';
-
-          // Increment on first sighting of active (prevB may be undefined)
-          if (newB === 'active' && prevB !== 'active') {
-            sawActiveRef.current.add(id);
-            setKpiData((prev) => ({
-              ...prev,
-              activeJobs: Number(prev.activeJobs || 0) + 1,
-            }));
-          }
-
-          // Decrement when leaving active into a non-terminal state
-          if (prevB !== undefined && wasActive && newB !== 'active' && !nowTerminal) {
-            setKpiData((prev) => ({
-              ...prev,
-              activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
-            }));
-          }
-
-          // Handle terminal transitions
-          if (prevB !== undefined && nowTerminal && prevB !== newB) {
-            if (!countedIntoTotalRef.current.has(id)) {
-              countedIntoTotalRef.current.add(id);
+            if (prevB !== newB) {
+              lastBucketByIdRef.current.set(id, newB);
             }
-
-            if (wasActive || sawActiveRef.current.has(id)) {
-              setKpiData(prev => ({
-                ...prev,
-                activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
-              }));
-            }
-
-            // Enable charts (if not already) and refresh KPIs/charts from backend
-            setChartsEnabled(true);
-            loadKpis().catch(() => {});
-            softRefreshCharts();
-          }
-
-          if (prevB !== newB) {
-            lastBucketByIdRef.current.set(id, newB);
-          }
 
           } catch {
             /* ignore per-event issues */
@@ -855,7 +843,7 @@ export default function DashboardHome() {
 
   React.useEffect(() => {
     if (showNotifications) {
-      refreshNotifications({ preserveBadge: true }).catch(() => {});
+      refreshNotifications({ preserveBadge: true }).catch(() => { });
     }
   }, [showNotifications, refreshNotifications]);
 
@@ -1288,8 +1276,8 @@ export default function DashboardHome() {
               onClick={clearJobFilters}
               disabled={!filtersActive}
               className={`shrink-0 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${filtersActive
-                  ? 'border-gray-300 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
-                  : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-gray-700/60 dark:bg-gray-800/60 dark:text-gray-500'
+                ? 'border-gray-300 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
+                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-gray-700/60 dark:bg-gray-800/60 dark:text-gray-500'
                 }`}
             >
               Clear filters
