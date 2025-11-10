@@ -1,3 +1,5 @@
+/* eslint-disable testing-library/no-wait-for-multiple-assertions */
+/* eslint-disable testing-library/no-node-access */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -167,7 +169,6 @@ describe('UploadFileModal', () => {
   });
 
   it('shows error when no file is selected on upload', async () => {
-    const user = userEvent.setup();
     render(<UploadFileModal isOpen={true} onClose={mockOnClose} onSuccess={mockOnSuccess} />);
 
     // Manually enable button by removing disabled attribute (simulating edge case)
