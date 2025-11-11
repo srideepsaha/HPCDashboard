@@ -927,17 +927,6 @@ export default function DashboardHome() {
     }
   }, [showNotifications, refreshNotifications]);
 
-  // quick view jobs
-  const handleViewData = async () => {
-    try {
-      const count = await refreshRecentJobs();
-      alert(`Fetched ${count} job(s).`);
-    } catch (e) {
-      console.error(e);
-      alert('Failed to refresh /api/jobs');
-    }
-  };
-
   const handleLogout = async () => {
     try {
       await signOut();
@@ -1011,15 +1000,6 @@ export default function DashboardHome() {
               onClick={() => setShowSubmitModal(true)}
             >
               New Job
-            </button>
-
-            {/* quick jobs view */}
-            <button
-              onClick={handleViewData}
-              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-              title="GET /api/jobs"
-            >
-              View jobs
             </button>
 
             <button onClick={toggleTheme} className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600" title="Toggle dark mode">
