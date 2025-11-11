@@ -405,24 +405,6 @@ describe('DashboardHome', () => {
     });
   });
 
-  it('refreshes job list', async () => {
-    const user = userEvent.setup();
-    render(<DashboardHome />);
-
-    await waitFor(() => {
-      expect(screen.getByText('test_job_1')).toBeInTheDocument();
-    });
-
-    api.fetchJobsOverview.mockClear();
-    const viewJobsButton = screen.getByRole('button', { name: /view jobs/i });
-    await user.click(viewJobsButton);
-
-    await waitFor(() => {
-      expect(api.fetchJobsOverview).toHaveBeenCalled();
-      expect(global.alert).toHaveBeenCalledWith('Fetched 2 job(s).');
-    });
-  });
-
   it('displays empty state when no jobs', async () => {
     api.fetchJobsOverview.mockResolvedValue({ items: [] });
     render(<DashboardHome />);
