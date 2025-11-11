@@ -163,7 +163,7 @@ function ErrorScreen({ message, onRetry, onSignOut }) {
 function App() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const { signOut } = useClerk();
-  const { isSignedIn } = useUser();
+  const { isSignedIn, isLoaded: userLoaded } = useUser();
 
   // Ask for native Notification permission once (optional)
   React.useEffect(() => {
@@ -224,30 +224,37 @@ function App() {
           </header>
 
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
-            {isSignedIn && (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium border border-gray-300 bg-white text-gray-800 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-800"
-              >
-                Sign Out
-              </button>
-            )}
+            {/* Wait until Clerk has loaded before showing buttons */}
+            {!userLoaded ? null : (
+              <>
+                {/* When signed in, show Sign Out first */}
+                {isSignedIn && (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60"
+                  >
+                    Sign Out
+                  </button>
+                )}
 
-            <button
-              type="button"
-              onClick={handleSignUp}
-              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
-            >
-              Sign Up
-            </button>
-            <button
-              type="button"
-              onClick={handleSignIn}
-              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60"
-            >
-              Sign In
-            </button>
+                {/* Always show Sign Up + Sign In */}
+                <button
+                  type="button"
+                  onClick={handleSignUp}
+                  className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+                >
+                  Sign Up
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60"
+                >
+                  Sign In
+                </button>
+              </>
+            )}
           </div>
 
           <footer className="mt-8 text-center">
