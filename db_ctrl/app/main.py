@@ -40,7 +40,15 @@ async def _sweeper_loop() -> None:
 
 @app.on_event("startup")
 async def _startup_sweeper():
-    # Fire-and-forget background task
+    """Run sweeper once on startup, then start periodic loop."""
+    try:
+        # Run immediately at startup
+        execute_sql("SELECT mark_overdue_jobs_incomplete();", ())
+        print("[sweeper] initial run complete", flush=True)
+    except Exception as e:
+        print(f"[sweeper init] error: {e}", flush=True)
+
+    # Start background loop (non-blocking)
     asyncio.create_task(_sweeper_loop())
 
 # --- Health check (public) ---
