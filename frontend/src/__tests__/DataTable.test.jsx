@@ -222,7 +222,7 @@ describe('DataTable', () => {
     expect(screen.getByText('01:00:00')).toBeInTheDocument();
     expect(screen.getByText('3600')).toBeInTheDocument();
     expect(screen.getByText('4gb')).toBeInTheDocument();
-    expect(screen.getByText('4294967296')).toBeInTheDocument();
+    expect(screen.getByText('4.00 GB')).toBeInTheDocument();
   });
 
   it('handles invalid timestamp gracefully', () => {
