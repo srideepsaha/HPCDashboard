@@ -200,7 +200,9 @@ jobs:
 
       - name: Build images
         run: |
-          docker build -t local-frontend:ci ./frontend
+          docker build \
+            --build-arg REACT_APP_CLERK_PUBLISHABLE_KEY="${{ secrets.CLERK_PUBLISHABLE_KEY }}" \
+            -t local-frontend:ci ./frontend
           docker build -t local-backend:ci ./db_ctrl
 
       - name: Override compose to use local images
@@ -266,15 +268,27 @@ jobs:
           # Base URL for tests
           CYPRESS_BASE_URL: ${{ env.FRONTEND_URL }}
 
-          # Clerk testing keys (from GitHub Secrets)
+          # Clerk testing keys (frontend only needs the publishable key at build time;
+          # we still pass them here if your app or tests read them dynamically)
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
           CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
 
-          # Test identity (from GitHub Secrets)
+          # Test identity (provide ALL variants to avoid code changes)
+          # 1) Single-prefixed (what you already had)
           CYPRESS_TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
           CYPRESS_TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
           CYPRESS_TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
           CYPRESS_SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+          # 2) Unprefixed (access via Cypress.env('TEST_USER_EMAIL'))
+          TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+          # 3) Double-prefixed (so Cypress exposes 'CYPRESS_TEST_USER_EMAIL' after stripping one prefix)
+          CYPRESS_CYPRESS_TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          CYPRESS_CYPRESS_TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          CYPRESS_CYPRESS_TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          CYPRESS_CYPRESS_SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
 
       - name: Upload Cypress Artifacts (videos & screenshots)
         if: always()
