@@ -171,7 +171,7 @@ jobs:
           retention-days: 7
 
   # ------------------------------------------------------
-  # SYSTEM: compose stack + smokes (+ optional Cypress E2E)
+  # SYSTEM: compose stack + smokes (+ Cypress E2E)
   # ------------------------------------------------------
   system-and-e2e:
     runs-on: ubuntu-latest
@@ -226,6 +226,51 @@ jobs:
 
       - name: Smoke Frontend
         run: curl -I $FRONTEND_URL
+
+      # ---------- Cypress E2E (Clerk Testing Tokens) ----------
+      - name: Setup Node for Cypress
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dev deps for Cypress
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run Cypress (E2E)
+        uses: cypress-io/github-action@v6
+        with:
+          working-directory: frontend
+          browser: chrome
+          # App already running via docker compose; don't start another server here
+          start: '' 
+          wait-on: ${{ env.FRONTEND_URL }}
+          # optionally record: true
+        env:
+          # Make baseUrl available to Cypress if not set in config
+          CYPRESS_BASE_URL: ${{ env.FRONTEND_URL }}
+
+          # Clerk testing keys (from GitHub Secrets)
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+
+          # Test identity (from GitHub Secrets)
+          CYPRESS_TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          CYPRESS_TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          CYPRESS_TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          CYPRESS_SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+
+      - name: Upload Cypress Artifacts (videos & screenshots)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-artifacts
+          path: |
+            frontend/cypress/videos
+            frontend/cypress/screenshots
+          retention-days: 7
 
       - name: Down stack
         if: always()
