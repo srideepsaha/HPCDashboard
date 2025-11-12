@@ -187,7 +187,7 @@ def _insert_user_notification_from_row(row: dict):
     # Build the message + job_status we want to store
     if event == "job_start":
         message = f"Job {job_id} has started and is now running."
-        job_status = "active"
+        # job_status = "active"
     else:  # job_end
         exit_status = row.get("exit_status")
         success = False
@@ -197,7 +197,7 @@ def _insert_user_notification_from_row(row: dict):
             success = False
         status_text = "completed successfully" if success else "finished with errors"
         message = f"Job {job_id} {status_text}."
-        job_status = "completed" if success else "incomplete"
+        # job_status = "completed" if success else "incomplete"
 
     # Insert into hpc_user_notification, resolving uid + jid from user_id / job_id
     try:
