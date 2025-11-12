@@ -31,8 +31,8 @@ jobs:
 
       - run: npm ci
 
-      - name: Install ESLint CLI (if missing)
-        run: npm i -D eslint
+      - name: Ensure ESLint v8 (CRA compatible)
+        run: npm i -D eslint@8
 
       - name: ESLint (strict)
         run: npx --yes eslint . --ext .js,.jsx,.ts,.tsx --max-warnings=0
