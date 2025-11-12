@@ -1,3 +1,5 @@
+/* eslint-env cypress */
+
 // frontend/cypress/e2e/landing.cy.js
 
 describe('Landing page', () => {

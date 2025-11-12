@@ -1,3 +1,5 @@
+/* eslint-env cypress */
+
 // frontend/cypress/e2e/job_details.cy.js
 
 describe('Job details page', () => {

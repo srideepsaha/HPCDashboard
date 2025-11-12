@@ -1,3 +1,5 @@
+/* eslint-env cypress */
+
 // frontend/cypress.config.js
 import { defineConfig } from 'cypress';
 import { clerkSetup } from '@clerk/testing/cypress';

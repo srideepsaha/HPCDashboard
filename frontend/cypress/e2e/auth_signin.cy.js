@@ -1,3 +1,5 @@
+/* eslint-env cypress */
+
 // frontend/cypress/e2e/auth_signin.cy.js
 
 describe('Clerk Sign In flow', () => {

@@ -1,3 +1,5 @@
+/* eslint-env cypress */
+
 // frontend/cypress/e2e/dashboard.cy.js
 
 describe('Dashboard home', () => {

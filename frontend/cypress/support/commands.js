@@ -1,3 +1,5 @@
+/* eslint-env cypress */
+
 // frontend/cypress/support/commands.js
 import { setupClerkTestingToken } from '@clerk/testing/cypress';
 
