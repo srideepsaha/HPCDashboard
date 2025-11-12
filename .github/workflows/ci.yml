@@ -31,8 +31,8 @@ jobs:
 
       - run: npm ci
 
-      - name: Install ESLint CLI (if missing)
-        run: npm i -D eslint
+      - name: Ensure ESLint v8 (CRA compatible)
+        run: npm i -D eslint@8
 
       - name: ESLint (strict)
         run: npx --yes eslint . --ext .js,.jsx,.ts,.tsx --max-warnings=0
@@ -171,7 +171,7 @@ jobs:
           retention-days: 7
 
   # ------------------------------------------------------
-  # SYSTEM: compose stack + smokes (+ optional Cypress E2E)
+  # SYSTEM: compose stack + smokes (+ Cypress E2E)
   # ------------------------------------------------------
   system-and-e2e:
     runs-on: ubuntu-latest
@@ -181,17 +181,33 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # Inject frontend build-time env so Clerk is available inside the built SPA
+      - name: Inject frontend .env.production for build
+        working-directory: frontend
+        run: |
+          {
+            echo "REACT_APP_CLERK_PUBLISHABLE_KEY=${{ secrets.CLERK_PUBLISHABLE_KEY }}";
+            echo "REACT_APP_API_BASE_URL=/api";
+          } > .env.production
+
       - name: Create .env for compose
         run: |
           {
             echo "POSTGRES_USER=postgres";
             echo "POSTGRES_PASSWORD=postgres";
             echo "POSTGRES_DB=app";
+            # pass Clerk + URLs for backend via compose substitution
+            echo "CLERK_SECRET_KEY=${{ secrets.CLERK_SECRET_KEY }}";
+            echo "CLERK_PUBLISHABLE_KEY=${{ secrets.CLERK_PUBLISHABLE_KEY }}";
+            echo "BACKEND_URL=${{ env.BACKEND_URL }}";
+            echo "FRONTEND_URL=${{ env.FRONTEND_URL }}";
           } > .env
 
       - name: Build images
         run: |
-          docker build -t local-frontend:ci ./frontend
+          docker build \
+            --build-arg REACT_APP_CLERK_PUBLISHABLE_KEY="${{ secrets.CLERK_PUBLISHABLE_KEY }}" \
+            -t local-frontend:ci ./frontend
           docker build -t local-backend:ci ./db_ctrl
 
       - name: Override compose to use local images
@@ -206,6 +222,19 @@ jobs:
               image: local-backend:ci
               build: null
               ports: ["5001:5000"]
+              environment:
+                - POSTGRES_USER=${POSTGRES_USER}
+                - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+                - POSTGRES_DB=${POSTGRES_DB}
+                - POSTGRES_HOST=postgres
+                - POSTGRES_PORT=5432
+                # Clerk server secret required by backend
+                - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
+                # (optional) some backends expect CLERK_API_KEY alias
+                - CLERK_API_KEY=${CLERK_SECRET_KEY}
+                # (optional) helpful for CORS/redirects if your app reads them
+                - BACKEND_URL=${BACKEND_URL}
+                - FRONTEND_URL=${FRONTEND_URL}
             ngrok:
               profiles: ["dev"]   # skip in CI
           YAML
@@ -224,8 +253,70 @@ jobs:
       - name: Smoke API
         run: curl -i $BACKEND_URL/health
 
-      - name: Smoke Frontend
-        run: curl -I $FRONTEND_URL
+      - name: Wait for frontend
+        run: |
+          for i in {1..60}; do
+            if curl -fsS $FRONTEND_URL >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "Frontend failed to respond"; docker compose ps; exit 1
+
+      # ---------- Cypress E2E (Clerk Testing Tokens) ----------
+      - name: Setup Node for Cypress
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dev deps for Cypress
+        working-directory: frontend
+        run: |
+          npm ci
+          npx update-browserslist-db@latest || true
+
+      - name: Run Cypress (E2E)
+        uses: cypress-io/github-action@v6
+        with:
+          working-directory: frontend
+          browser: chrome
+          start: ''     # app already running via docker compose
+          wait-on: ${{ env.FRONTEND_URL }}
+        env:
+          # Base URL for tests
+          CYPRESS_BASE_URL: ${{ env.FRONTEND_URL }}
+
+          # Clerk testing keys (frontend only needs publishable key at build time;
+          # still pass here if app/tests read them dynamically)
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+
+          # Test identity (provide ALL variants to avoid code changes)
+          # 1) Single-prefixed (what you already had)
+          CYPRESS_TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          CYPRESS_TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          CYPRESS_TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          CYPRESS_SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+          # 2) Unprefixed (access via Cypress.env('TEST_USER_EMAIL'))
+          TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+          # 3) Double-prefixed (so Cypress exposes 'CYPRESS_TEST_USER_EMAIL' after stripping one prefix)
+          CYPRESS_CYPRESS_TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          CYPRESS_CYPRESS_TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          CYPRESS_CYPRESS_TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          CYPRESS_CYPRESS_SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+
+      - name: Upload Cypress Artifacts (videos & screenshots)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-artifacts
+          path: |
+            frontend/cypress/videos
+            frontend/cypress/screenshots
+          retention-days: 7
 
       - name: Down stack
         if: always()

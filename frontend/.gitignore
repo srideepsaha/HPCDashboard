@@ -36,3 +36,5 @@ coverage/
 
 # Optional: if you use ESLint or Prettier caches
 .eslintcache
+
+cypress.env.json
