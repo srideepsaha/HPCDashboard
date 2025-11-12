@@ -181,6 +181,15 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # Inject frontend build-time env so Clerk is available inside the built SPA
+      - name: Inject frontend .env.production for build
+        working-directory: frontend
+        run: |
+          {
+            echo "REACT_APP_CLERK_PUBLISHABLE_KEY=${{ secrets.CLERK_PUBLISHABLE_KEY }}";
+            echo "REACT_APP_API_BASE_URL=/api";
+          } > .env.production
+
       - name: Create .env for compose
         run: |
           {
@@ -224,8 +233,13 @@ jobs:
       - name: Smoke API
         run: curl -i $BACKEND_URL/health
 
-      - name: Smoke Frontend
-        run: curl -I $FRONTEND_URL
+      - name: Wait for frontend
+        run: |
+          for i in {1..60}; do
+            if curl -fsS $FRONTEND_URL >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "Frontend failed to respond"; docker compose ps; exit 1
 
       # ---------- Cypress E2E (Clerk Testing Tokens) ----------
       - name: Setup Node for Cypress
@@ -237,19 +251,19 @@ jobs:
 
       - name: Install frontend dev deps for Cypress
         working-directory: frontend
-        run: npm ci
+        run: |
+          npm ci
+          npx update-browserslist-db@latest || true
 
       - name: Run Cypress (E2E)
         uses: cypress-io/github-action@v6
         with:
           working-directory: frontend
           browser: chrome
-          # App already running via docker compose; don't start another server here
-          start: '' 
+          start: ''     # app already running via docker compose
           wait-on: ${{ env.FRONTEND_URL }}
-          # optionally record: true
         env:
-          # Make baseUrl available to Cypress if not set in config
+          # Base URL for tests
           CYPRESS_BASE_URL: ${{ env.FRONTEND_URL }}
 
           # Clerk testing keys (from GitHub Secrets)
