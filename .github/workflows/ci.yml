@@ -75,7 +75,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest ruff pytest-cov
+          pip install pytest ruff pytest-cov pytest-asyncio httpx asgi-lifespan psycopg2-binary python-dotenv
 
       - name: Make app importable
         run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
@@ -86,12 +86,7 @@ jobs:
       - name: Pytest (unit) with coverage
         run: |
           PKG=app
-          if pytest -k "" -m unit -q 2>/dev/null; then
-            pytest -m unit --cov=$PKG --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          else
-            echo "No 'unit' mark; running default tests"
-            pytest --cov=$PKG --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          fi
+          make test-unit
 
       - name: Upload backend unit coverage (artifact)
         uses: actions/upload-artifact@v4
@@ -137,7 +132,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest ruff pytest-cov
+          pip install pytest ruff pytest-cov pytest-asyncio httpx asgi-lifespan psycopg2-binary python-dotenv
 
       - name: Make app importable
         run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
@@ -154,12 +149,7 @@ jobs:
       - name: Pytest (integration) with coverage
         run: |
           PKG=app
-          if pytest -k "" -m integration -q 2>/dev/null; then
-            pytest -m integration --cov=$PKG --cov-append --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          else
-            echo "No 'integration' mark; running default tests as placeholder"
-            pytest --cov=$PKG --cov-append --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          fi
+          make test-int
 
       - name: Upload backend integration coverage (artifact)
         uses: actions/upload-artifact@v4
