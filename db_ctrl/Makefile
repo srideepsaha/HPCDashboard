@@ -59,40 +59,16 @@ test: test-up
 	$(MAKE) -s test-down; \
 	exit $$status
 
-test-unit:
-	pytest -q tests/unit
-
-test-int:
-	pytest -q tests/integration
-
-coverage: test-up
+test-unit: test-up
+	@echo "▶ Running pytest…"
 	@set -o pipefail; \
-	pytest --maxfail=1 --disable-warnings -q --cov=app --cov-report=term-missing; status=$$?; \
+	pytest -q tests/unit; status=$$?; \
 	$(MAKE) -s test-down; \
 	exit $$status
 
-# --- docker-compose variant (optional) ---------------------------------------
-
-COMPOSE ?= docker compose
-COMPOSE_FILE ?= docker-compose.test.yml
-
-test-compose-up:
-	@$(COMPOSE) -f $(COMPOSE_FILE) down --remove-orphans >/dev/null 2>&1 || true
-	@$(COMPOSE) -f $(COMPOSE_FILE) up -d db_test
-	@echo "⏳ Waiting for Postgres (compose) to be ready…"
-	@for i in $$(seq 1 60); do \
-		$(COMPOSE) -f $(COMPOSE_FILE) exec -T db_test pg_isready -U $(DB_USER) >/dev/null 2>&1 && break; \
-		sleep 1; \
-	done
-	@echo "✅ Postgres (compose) is ready."
-
-test-compose:
-	@$(MAKE) -s test-compose-up
-	@echo "▶ Running pytest (compose)…"
+test-int: test-up
+	@echo "▶ Running pytest…"
 	@set -o pipefail; \
-	pytest -q; status=$$?; \
-	$(MAKE) -s test-compose-down; \
+	pytest -q tests/integration; status=$$?; \
+	$(MAKE) -s test-down; \
 	exit $$status
-
-test-compose-down:
-	@$(COMPOSE) -f $(COMPOSE_FILE) down --remove-orphans
