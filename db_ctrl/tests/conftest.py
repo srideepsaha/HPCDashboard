@@ -9,7 +9,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 # Test DB settings (Makefile/CI can override these)
 TEST_DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
-TEST_DB_PORT = os.getenv("DB_PORT", "54329")
+TEST_DB_PORT = os.getenv("DB_PORT", "5432")
 TEST_DB_USER = os.getenv("DB_USER", "postgres")
 TEST_DB_PASS = os.getenv("DB_PASSWORD", "postgres")
 TEST_DB_NAME = os.getenv("DB_NAME", "hpc_test")

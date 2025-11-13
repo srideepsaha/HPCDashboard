@@ -1,6 +1,8 @@
-import math
+import pytest, math
 
 from app.routers.jobs import _to_epoch_seconds, _normalize_allowed, _per_sample_cpu_pct
+
+pytestmark = pytest.mark.unit
 
 def test_epoch_seconds_numbers():
     assert _to_epoch_seconds(1700000000) == 1700000000

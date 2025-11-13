@@ -1,6 +1,8 @@
 import pytest, json
 from tests.helpers import post_bulk_text
 
+pytestmark = pytest.mark.integration
+
 @pytest.mark.asyncio
 async def test_ingest_requires_job_start_then_list_jobs(client, as_user):
     jid = "u1.gadi-pbs"

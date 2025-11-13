@@ -1,6 +1,8 @@
 import pytest
 from app import storage
 
+pytestmark = pytest.mark.unit
+
 def test_count_rows_returns_int(monkeypatch):
     class DummyCursor:
         def execute(self, *_): pass

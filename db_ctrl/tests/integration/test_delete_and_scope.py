@@ -1,6 +1,8 @@
 import pytest, json
 from tests.helpers import post_bulk_text
 
+pytestmark = pytest.mark.integration
+
 @pytest.mark.asyncio
 async def test_delete_own_job_as_user(client, as_user):
     jid = "del1.gadi-pbs"
