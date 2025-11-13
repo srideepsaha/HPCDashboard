@@ -78,28 +78,8 @@ jobs:
           pip install -r requirements-test.txt
           pip install ruff
 
-      - name: Make app importable
-        run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
-
-
       - name: Pytest (unit) with coverage
-        run: |
-          PKG=app
-          if pytest -k "" -m unit -q 2>/dev/null; then
-            pytest -m unit --cov=$PKG --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          else
-            echo "No 'unit' mark; running default tests"
-            pytest --cov=$PKG --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          fi
-
-      - name: Upload backend unit coverage (artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-unit-coverage
-          path: |
-            db_ctrl/coverage.xml
-            db_ctrl/htmlcov
-          retention-days: 7
+        run: make test-unit
 
   # ------------------------------------------------------
   # BACKEND: integration tests with Postgres (coverage)
@@ -139,34 +119,8 @@ jobs:
           pip install -r requirements-test.txt
           pip install ruff
 
-      - name: Make app importable
-        run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
-
-
-      - name: Seed schema (optional)
-        run: |
-          if [ -f ../init.sql ]; then
-            psql "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}" -f ../init.sql
-          fi
-
       - name: Pytest (integration) with coverage
-        run: |
-          PKG=app
-          if pytest -k "" -m integration -q 2>/dev/null; then
-            pytest -m integration --cov=$PKG --cov-append --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          else
-            echo "No 'integration' mark; running default tests as placeholder"
-            pytest --cov=$PKG --cov-append --cov-report=xml --cov-report=html --cov-report=term-missing -q
-          fi
-
-      - name: Upload backend integration coverage (artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-integration-coverage
-          path: |
-            db_ctrl/coverage.xml
-            db_ctrl/htmlcov
-          retention-days: 7
+        run: make test-int
           
   # ------------------------------------------------------
   # SYSTEM: compose stack + smokes (+ Cypress E2E)
