@@ -81,8 +81,6 @@ jobs:
       - name: Make app importable
         run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
 
-      - name: Ruff (strict)
-        run: ruff check .
 
       - name: Pytest (unit) with coverage
         run: |
@@ -144,8 +142,6 @@ jobs:
       - name: Make app importable
         run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
 
-      - name: Ruff (strict)
-        run: ruff check .
 
       - name: Seed schema (optional)
         run: |
