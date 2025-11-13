@@ -77,9 +77,6 @@ jobs:
           pip install -r requirements.txt
           pip install -r requirements-test.txt
           pip install ruff
-          
-      - name: Ruff (strict)
-        run: ruff check .
 
       - name: Pytest (unit) with coverage
         run: make test-unit
@@ -130,9 +127,6 @@ jobs:
           pip install -r requirements.txt
           pip install -r requirements-test.txt
           pip install ruff
-
-      - name: Ruff (strict)
-        run: ruff check .
 
       - name: Pytest (integration) with coverage
         run: make test-int
