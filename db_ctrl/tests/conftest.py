@@ -51,7 +51,7 @@ def _apply_schema_if_missing() -> None:
         return
 
     # Otherwise read and apply init.sql once
-    init_sql_path = PROJECT_ROOT / "init.sql"
+    init_sql_path = PROJECT_ROOT.parent / "init.sql"
     if not init_sql_path:
         raise RuntimeError("init.sql not found; adjust tests/conftest.py.")
     
