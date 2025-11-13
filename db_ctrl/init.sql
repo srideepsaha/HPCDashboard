@@ -1,56 +1,25 @@
--------------------------------------------
--- Sprint 1 tables
--------------------------------------------
-CREATE TABLE IF NOT EXISTS test (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS test1 (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS test2 (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS test3 (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS test4 (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS test5 (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
 
-CREATE TABLE IF NOT EXISTS time_report (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS job_resource (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS pbs_final_snapshot (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
-CREATE TABLE IF NOT EXISTS psutil_usage (
-    id SERIAL PRIMARY KEY,
-    data JSON
-);
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_type t
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE t.typname = 'state' AND n.nspname = 'public'
+    ) THEN
+        CREATE TYPE state AS ENUM ('active', 'deleted');
+    END IF;
+END$$;
 
----
-
--------------------------------------------
--- Sprint 2 tables
--------------------------------------------
-
-CREATE TYPE state AS ENUM ('active', 'deleted');
-CREATE TYPE job_state AS ENUM ('active', 'completed', 'incomplete', 'deleted');
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_type t
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE t.typname = 'job_state' AND n.nspname = 'public'
+    ) THEN
+        CREATE TYPE job_state AS ENUM ('active', 'completed', 'incomplete', 'deleted');
+    END IF;
+END$$;
 
 -------------------------------------------
 -- The buffer table - JSON logs can go here.
@@ -66,7 +35,7 @@ CREATE TABLE IF NOT EXISTS job_insert_buffer (
 -- User Info
 -------------------------------------------
 CREATE EXTENSION IF NOT EXISTS citext;
-CREATE TABLE hpc_user (
+CREATE TABLE IF NOT EXISTS hpc_user (
     uid SERIAL PRIMARY KEY,
     status state DEFAULT 'active',			-- active, deleted
     created_on TIMESTAMP DEFAULT NOW(),
@@ -87,14 +56,14 @@ CREATE TABLE hpc_user (
     preferred_queue TEXT                 -- e.g. 'climate-queue'
 );
 
-CREATE TABLE hpc_user_interest (
+CREATE TABLE IF NOT EXISTS hpc_user_interest (
     uid INTEGER REFERENCES hpc_user(uid) ON DELETE CASCADE,
     interest TEXT,
     PRIMARY KEY (uid, interest)
 );
 
 
-CREATE TABLE hpc_user_activity (
+CREATE TABLE IF NOT EXISTS hpc_user_activity (
     activity_id SERIAL PRIMARY KEY,
     uid INTEGER REFERENCES hpc_user(uid) ON DELETE CASCADE,
     activity_type TEXT,         -- e.g. 'submitted job', 'completed job', 'updated profile'
@@ -102,7 +71,7 @@ CREATE TABLE hpc_user_activity (
     activity_time TIMESTAMP DEFAULT NOW()
 );
 
-CREATE TABLE hpc_user_notification (
+CREATE TABLE IF NOT EXISTS hpc_user_notification (
     notification_id SERIAL PRIMARY KEY,
     uid INTEGER REFERENCES hpc_user(uid) ON DELETE CASCADE,
     message TEXT NOT NULL,
@@ -214,9 +183,9 @@ CREATE TABLE IF NOT EXISTS hpc_log_cpu (
     tree_pct DOUBLE PRECISION NOT NULL
 );
 
-CREATE INDEX idx_hpc_job_uid ON hpc_job(uid);
-CREATE INDEX idx_hpc_psutil_log_jid ON hpc_psutil_log(jid);
-CREATE INDEX idx_hpc_log_cpu_lid ON hpc_log_cpu(lid);
+CREATE INDEX IF NOT EXISTS idx_hpc_job_uid ON hpc_job(uid);
+CREATE INDEX IF NOT EXISTS idx_hpc_psutil_log_jid ON hpc_psutil_log(jid);
+CREATE INDEX IF NOT EXISTS idx_hpc_log_cpu_lid ON hpc_log_cpu(lid);
 
 CREATE OR REPLACE FUNCTION update_last_modified()
 RETURNS TRIGGER AS $$
@@ -226,18 +195,22 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_update_user ON hpc_user;
 CREATE TRIGGER trg_update_user
 BEFORE UPDATE ON hpc_user
 FOR EACH ROW EXECUTE FUNCTION update_last_modified();
 
+DROP TRIGGER IF EXISTS trg_update_job ON hpc_job;
 CREATE TRIGGER trg_update_job
 BEFORE UPDATE ON hpc_job
 FOR EACH ROW EXECUTE FUNCTION update_last_modified();
 
+DROP TRIGGER IF EXISTS trg_update_psutil_log ON hpc_psutil_log;
 CREATE TRIGGER trg_update_psutil_log
 BEFORE UPDATE ON hpc_psutil_log
 FOR EACH ROW EXECUTE FUNCTION update_last_modified();
 
+DROP TRIGGER IF EXISTS trg_update_log_cpu ON hpc_log_cpu;
 CREATE TRIGGER trg_update_log_cpu
 BEFORE UPDATE ON hpc_log_cpu
 FOR EACH ROW EXECUTE FUNCTION update_last_modified();
@@ -403,6 +376,7 @@ $$ LANGUAGE plpgsql;
 -------------------------------------------
 -- The hook for the above trigger
 -------------------------------------------
+DROP TRIGGER IF EXISTS redistribute_job_insert_buffer_trigger ON job_insert_buffer;
 CREATE TRIGGER redistribute_job_insert_buffer_trigger
 BEFORE INSERT ON job_insert_buffer
 FOR EACH ROW
@@ -634,7 +608,7 @@ ORDER BY user_id, day_bucket;
 -------------------------------------------
 -- View - Job Table (filterable)
 -------------------------------------------
-CREATE VIEW vw_job_overview AS
+CREATE OR REPLACE VIEW vw_job_overview AS
 WITH per_job AS (
   SELECT
     u.user_id,
@@ -723,43 +697,3 @@ SELECT
 FROM hpc_job j
 JOIN hpc_user u ON u.uid = j.uid
 JOIN hpc_psutil_log pl ON pl.jid = j.jid;
-
--------------------------------------------
--- Database Cleaner
--------------------------------------------
-CREATE OR REPLACE FUNCTION mark_overdue_jobs_incomplete(
-    p_extra_grace INTERVAL DEFAULT '10 minutes'  -- extra buffer after walltime
-)
-RETURNS void AS
-$$
-WITH overdue AS (
-    SELECT
-        j.jid,
-        j.job_id,
-        j.start_t,
-        j.booked_walltime_sec,
-        -- when the job *should* have finished
-        j.start_t + make_interval(secs => j.booked_walltime_sec) AS expected_end
-    FROM hpc_job j
-    WHERE j.status = 'active'
-      AND j.start_t IS NOT NULL
-      -- now is later than (start + walltime + grace)
-      AND NOW() > (
-          j.start_t
-          + make_interval(secs => j.booked_walltime_sec)
-          + p_extra_grace
-      )
-)
-UPDATE hpc_job j
-SET
-    status       = 'incomplete',
-    end_t        = COALESCE(j.end_t, o.expected_end),
-    exit_status  = COALESCE(j.exit_status, 99),
-    exit_reason  = COALESCE(
-        j.exit_reason,
-        'Auto-marked incomplete: exceeded booked walltime without job_end'
-    ),
-    last_modify_on = NOW()
-FROM overdue o
-WHERE j.jid = o.jid;
-$$ LANGUAGE sql;
