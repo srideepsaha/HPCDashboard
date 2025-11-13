@@ -34,6 +34,29 @@ const formatBytes = (bytes) => {
   return `${v.toFixed(1)} ${units[i]}`;
 };
 
+// Round bytes up to the next "whole" unit (GB, then MB, then KB, then bytes)
+const roundBytesUp = (bytes) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return null;
+
+  const GB = 1024 * 1024 * 1024;
+  const MB = 1024 * 1024;
+  const KB = 1024;
+
+  if (bytes >= GB) {
+    const gb = bytes / GB;
+    return Math.ceil(gb) * GB;
+  }
+  if (bytes >= MB) {
+    const mb = bytes / MB;
+    return Math.ceil(mb) * MB;
+  }
+  if (bytes >= KB) {
+    const kb = bytes / KB;
+    return Math.ceil(kb) * KB;
+  }
+  return Math.ceil(bytes);
+};
+
 const normalizeCpuList = (val) => {
   if (Array.isArray(val)) return val;
   if (typeof val === 'string') {
@@ -602,25 +625,27 @@ export default function JobDetails() {
   const avgMem = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length : 0;
 
   // Recommended booked resources for next run:
-  // recommended = (percentage used + 2) * booked / 100
+  // recommended = (percentage used + 10) * booked / 100
   const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
 
-  // raw factors from the formula
-  const rawCpuFactor = Math.max(0, (avgCpu + 2) / 100);   // (used% + 2) as 0–1 factor
-  const rawMemFactor = Math.max(0, (avgMem + 2) / 100);
+// raw factors from the formula (can now exceed 1.0, no cap)
+const rawCpuFactor = Math.max(0, (avgCpu + 10) / 100);
+const rawMemFactor = Math.max(0, (avgMem + 10) / 100);
 
-  // apply cap at 100% of current booking
-  const cpuFactor = Math.min(rawCpuFactor, 1);
-  const memFactor = Math.min(rawMemFactor, 1);
+// keep full factors for text / logic
+const cpuFactor = rawCpuFactor;
+const memFactor = rawMemFactor;
 
-  const recommendedCpuCount = bookedCpuCount
-    ? Math.max(1, Math.round(bookedCpuCount * cpuFactor))
-    : null;
+// CPU: round *up* to the next whole core, at least 1
+const recommendedCpuCount = bookedCpuCount
+  ? Math.max(1, Math.ceil(bookedCpuCount * cpuFactor))
+  : null;
 
-  const recommendedMemBytes = bookedMemBytes
-    ? bookedMemBytes * memFactor
-    : null;
+// Memory: compute raw then round *up* to next whole unit (GB/MB/KB/bytes)
+const recommendedMemBytes = bookedMemBytes
+  ? roundBytesUp(bookedMemBytes * memFactor)
+  : null;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -734,7 +759,7 @@ export default function JobDetails() {
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
                 Based on this job&apos;s average utilisation, recommended future requests are computed as:&nbsp;
                 <span className="inline-block px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 font-mono text-xs">
-                  (percentage used + 2) × booked / 100
+                  (percentage used + 10) × booked / 100
                 </span>
                 .
               </p>
