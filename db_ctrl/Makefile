@@ -29,9 +29,25 @@ export DB_NAME      ?= hpc_test
 .PHONY: test test-up test-down test-unit test-int coverage \
         test-compose test-compose-up test-compose-down
 
-# --- Raw Docker (no compose) --------------------------------------------------
 
 test-up:
+	@echo "▶ Starting Postgres ($(POSTGRES_IMAGE)) on port $(TEST_DB_PORT)…"
+	@docker rm -f $(PG_NAME) >/dev/null 2>&1 || true
+	@docker run -d --name $(PG_NAME) \
+		-e POSTGRES_PASSWORD=$(DB_PASSWORD) \
+		-e POSTGRES_DB=$(DB_NAME) \
+		-e POSTGRES_USER=$(DB_USER) \
+		-p $(TEST_DB_PORT):5432 \
+		$(POSTGRES_IMAGE) >/dev/null
+	@echo "⏳ Waiting for Postgres to be ready…"
+	@for i in $$(seq 1 60); do \
+		docker exec $(PG_NAME) pg_isready -U $(DB_USER) >/dev/null 2>&1 && break; \
+		sleep 1; \
+	done
+	@echo "✅ Postgres is ready."
+
+test-up-int:
+	TEST_DB_PORT=54329
 	@echo "▶ Starting Postgres ($(POSTGRES_IMAGE)) on port $(TEST_DB_PORT)…"
 	@docker rm -f $(PG_NAME) >/dev/null 2>&1 || true
 	@docker run -d --name $(PG_NAME) \
@@ -66,7 +82,7 @@ test-unit: test-up
 	$(MAKE) -s test-down; \
 	exit $$status
 
-test-int: test-up
+test-int: test-up-int
 	@echo "▶ Running pytest…"
 	@set -o pipefail; \
 	pytest -q tests/integration; status=$$?; \
