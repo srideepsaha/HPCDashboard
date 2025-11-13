@@ -75,18 +75,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest ruff pytest-cov pytest-asyncio httpx asgi-lifespan psycopg2-binary python-dotenv
-
-      - name: Make app importable
-        run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
-
+          pip install -r requirements-test.txt
+          pip install ruff
+          
       - name: Ruff (strict)
         run: ruff check .
 
       - name: Pytest (unit) with coverage
-        run: |
-          PKG=app
-          make test-unit
+        run: make test-unit
 
       - name: Upload backend unit coverage (artifact)
         uses: actions/upload-artifact@v4
@@ -132,24 +128,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest ruff pytest-cov pytest-asyncio httpx asgi-lifespan psycopg2-binary python-dotenv
-
-      - name: Make app importable
-        run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
+          pip install -r requirements-test.txt
+          pip install ruff
 
       - name: Ruff (strict)
         run: ruff check .
 
-      - name: Seed schema (optional)
-        run: |
-          if [ -f ../init.sql ]; then
-            psql "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}" -f ../init.sql
-          fi
-
       - name: Pytest (integration) with coverage
-        run: |
-          PKG=app
-          make test-int
+        run: make test-int
 
       - name: Upload backend integration coverage (artifact)
         uses: actions/upload-artifact@v4
