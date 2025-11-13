@@ -1,6 +1,7 @@
 import pytest
 import json
 from tests.helpers import post_bulk_text
+import uuid
 
 pytestmark = pytest.mark.integration
 
@@ -11,7 +12,7 @@ async def test_ingest_requires_job_start_then_list_jobs(client, as_user):
     Enforce that a brand-new job_id cannot start with a psutil-only record.
     Then allow job_start, then psutil, and finally ensure /jobs shows the job.
     """
-    jid = "u1.gadi-pbs"
+    jid = f"pytest-new-job-{uuid.uuid4()}.gadi-pbs"
 
     # Common psutil payload shape
     psutil_doc = {
@@ -26,6 +27,9 @@ async def test_ingest_requires_job_start_then_list_jobs(client, as_user):
         "tree_percpu_pct": [47.4, 71.7],
         "system_cpu_efficiency": 132.967,
     }
+
+    r0 = await client.get("/jobs")
+    print("JOBS:", r0.json())
 
     # 1) psutil first without job_start for a brand new job -> expect 400
     r = await post_bulk_text(client, psutil_doc)
