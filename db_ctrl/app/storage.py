@@ -3,13 +3,15 @@ import psycopg2
 import json
 from psycopg2.extras import RealDictCursor
 from typing import List, Tuple, Any, Dict
+import os
 
 DB_CONFIG = {
-    "dbname": "hpcrmdb",
-    "user": "postgres_agent",
-    "password": "BreadnButter-H18F-25T3-COMP9900",
-    "host": "postgres",
-    "port": "5432",
+    # Prefer explicit DB_* vars, then POSTGRES_* ones, then a sane default
+    "dbname": os.getenv("DB_NAME", os.getenv("POSTGRES_DB", "hpcrmdb")),
+    "user": os.getenv("DB_USER", os.getenv("POSTGRES_USER", "postgres_agent")),
+    "password": os.getenv("DB_PASSWORD", os.getenv("POSTGRES_PASSWORD", "")),
+    "host": os.getenv("DB_HOST", os.getenv("POSTGRES_HOST", "postgres")),
+    "port": os.getenv("DB_PORT", os.getenv("POSTGRES_PORT", "5432")),
 }
 
 
