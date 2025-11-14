@@ -100,8 +100,8 @@ jobs:
       - name: Make app importable
         run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
 
-      # - name: Ruff (strict)
-      #   run: ruff check .
+      - name: Ruff (strict)
+        run: ruff check .
 
       # ---------- unit tests ----------
       - name: Pytest (unit) with coverage
