@@ -42,6 +42,11 @@ def _is_admin(decoded: Dict[str, Any]) -> bool:
     # Determine admin from ingest-shared-secret override or ADMIN_USERS list.
     if decoded.get("auth") == "ingest_shared_secret" and decoded.get("role") == "admin":
         return True
+    
+    pm = decoded.get("public_metadata") or {}
+    if pm.get("is_admin") is True:
+        return True
+    
     return _identity(decoded) in ADMIN_USERS
 
 

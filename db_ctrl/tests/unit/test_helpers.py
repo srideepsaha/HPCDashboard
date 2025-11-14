@@ -1,4 +1,5 @@
-import pytest, math
+import pytest
+import math
 
 from app.routers.jobs import _to_epoch_seconds, _normalize_allowed, _per_sample_cpu_pct
 

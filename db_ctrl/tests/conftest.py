@@ -1,5 +1,10 @@
 # tests/conftest.py
-import os, sys, pathlib, pytest, pytest_asyncio, httpx
+import os
+import sys
+import pathlib
+import pytest
+import pytest_asyncio
+import httpx
 from asgi_lifespan import LifespanManager
     
 # Make 'app/' importable
@@ -100,10 +105,22 @@ def _as(username: str, admin: bool = False):
 
 @pytest.fixture
 def as_user():
-    # override both guards so reads and ingest use "alice"
+    # override BOTH guards so reads and ingest use "alice"
     fastapi_app.dependency_overrides[auth.clerk_auth_guard] = _as("alice", False)
     if getattr(auth, "ingest_or_clerk_guard", None):
         fastapi_app.dependency_overrides[auth.ingest_or_clerk_guard] = _as("alice", False)
+    try:
+        yield
+    finally:
+        fastapi_app.dependency_overrides.pop(auth.clerk_auth_guard, None)
+        if getattr(auth, "ingest_or_clerk_guard", None):
+            fastapi_app.dependency_overrides.pop(auth.ingest_or_clerk_guard, None)
+
+@pytest.fixture
+def as_admin():
+    fastapi_app.dependency_overrides[auth.clerk_auth_guard] = _as("admin", True)
+    if getattr(auth, "ingest_or_clerk_guard", None):
+        fastapi_app.dependency_overrides[auth.ingest_or_clerk_guard] = _as("admin", True)
     try:
         yield
     finally:
