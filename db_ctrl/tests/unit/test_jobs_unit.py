@@ -1,12 +1,16 @@
 from fastapi.testclient import TestClient
 import json
+import pytest
 from app import main
 from app.routers import jobs
 from app.auth import ingest_or_clerk_guard, clerk_auth_guard
 from decimal import Decimal
 
+pytestmark = pytest.mark.unit
+
 def _fake_user_creds(username="alice", admin=False):
-    class C: pass
+    class C: 
+        pass
     c = C()
     c.decoded = {"username": username}
     if admin:

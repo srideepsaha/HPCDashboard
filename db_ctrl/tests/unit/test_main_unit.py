@@ -1,4 +1,7 @@
+import pytest
 from fastapi.testclient import TestClient
+
+pytestmark = pytest.mark.unit
 
 def test_health_and_whoami(monkeypatch):
     # Import here so the monkeypatches apply before TestClient startup events

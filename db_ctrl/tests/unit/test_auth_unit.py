@@ -4,6 +4,8 @@ from starlette.requests import Request
 from app.auth import _identity, _is_admin
 from app import auth
 
+pytestmark = pytest.mark.unit
+
 def _req(headers=None):
     headers = headers or {}
     # ASGI scope with lowercase raw headers

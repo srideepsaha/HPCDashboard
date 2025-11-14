@@ -6,6 +6,9 @@ import pytest
 import pytest_asyncio
 import httpx
 from asgi_lifespan import LifespanManager
+import app.storage as storage
+from app.main import app as fastapi_app
+from app import auth
     
 # Make 'app/' importable
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -18,9 +21,6 @@ TEST_DB_PORT = os.getenv("DB_PORT", "5432")
 TEST_DB_USER = os.getenv("DB_USER", "postgres")
 TEST_DB_PASS = os.getenv("DB_PASSWORD", "postgres")
 TEST_DB_NAME = os.getenv("DB_NAME", "hpc_test")
-
-# Import the storage module and override its hard-coded DB_CONFIG just for tests
-import app.storage as storage
 
 # Rewrite the DB_CONFIG here so every call in tests connects to the host-mapped test DB.
 storage.DB_CONFIG.update({
@@ -76,9 +76,6 @@ def _apply_schema_if_missing() -> None:
 # call this before importing app/main
 _apply_schema_if_missing()
 
-# App
-from app.main import app as fastapi_app
-
 # FastAPI app lifespan fixture (async)
 @pytest_asyncio.fixture
 async def app():
@@ -92,8 +89,6 @@ async def client():
         transport = httpx.ASGITransport(app=fastapi_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
             yield ac
-
-from app import auth
 
 # Fake auth guard fixtures
 class _FakeCreds:

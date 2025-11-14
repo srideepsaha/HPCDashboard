@@ -190,7 +190,7 @@ async def test_ndjson_job_lifecycle_flow(client, as_user):
         },
     ]
 
-    ndjson = "\n".join(json.dumps(l) for l in lines)
+    ndjson = "\n".join(json.dumps(line) for line in lines)
 
     r = await client.post(
         "/ingest/buffer/bulk",
