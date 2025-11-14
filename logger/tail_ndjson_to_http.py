@@ -54,6 +54,11 @@ p.add_argument("--batch-size", type=int, default=200)
 p.add_argument("--poll-interval", type=float, default=0.5)
 p.add_argument("--endpoint", default=None, help="Override full bulk URL; else BASE_URL + /ingest/buffer/bulk")
 p.add_argument("--idle-exit-seconds", type=float, default=None, help="Exit after N secs with no new lines")
+p.add_argument(
+    "--exit-on-job-end",
+    action="store_true",
+    help="Exit once a batch containing event=='job_end' has been successfully sent",
+)
 args = p.parse_args()
 
 BASE_URL = os.environ.get("PSUTIL_INGEST_BASE_URL")
@@ -136,7 +141,13 @@ def tail():
         if not line:
             f.seek(pos)
             if buffer:
-                if post_bulk(sess, buffer): buffer.clear()
+                # Check if this batch contains a job_end event
+                had_job_end = any(r.get("event") == "job_end" for r in buffer)
+                if post_bulk(sess, buffer):
+                    buffer.clear()
+                    if args.exit_on_job_end and had_job_end:
+                        # Successfully sent a batch that includes job_end → stop tailing
+                        return
                 if idle_deadline is not None:
                     idle_deadline = time.time() + args.idle_exit_seconds
             time.sleep(args.poll_interval)
@@ -197,11 +208,20 @@ def tail():
             idle_deadline = time.time() + args.idle_exit_seconds
 
         if len(buffer) >= args.batch_size:
-            if post_bulk(sess, buffer): buffer.clear()
+            # Check if this batch contains a job_end event
+            had_job_end = any(r.get("event") == "job_end" for r in buffer)
+            if post_bulk(sess, buffer):
+                buffer.clear()
+                if args.exit_on_job_end and had_job_end:
+                    # Successfully sent a batch that includes job_end → stop tailing
+                    return
 
     # final flush
     if buffer:
-        post_bulk(sess, buffer)
+        had_job_end = any(r.get("event") == "job_end" for r in buffer)
+        if post_bulk(sess, buffer):
+            if args.exit_on_job_end and had_job_end:
+                return
 
 if __name__ == "__main__":
     tail()

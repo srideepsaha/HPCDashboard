@@ -34,6 +34,29 @@ const formatBytes = (bytes) => {
   return `${v.toFixed(1)} ${units[i]}`;
 };
 
+// Round bytes up to the next "whole" unit (GB, then MB, then KB, then bytes)
+const roundBytesUp = (bytes) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return null;
+
+  const GB = 1024 * 1024 * 1024;
+  const MB = 1024 * 1024;
+  const KB = 1024;
+
+  if (bytes >= GB) {
+    const gb = bytes / GB;
+    return Math.ceil(gb) * GB;
+  }
+  if (bytes >= MB) {
+    const mb = bytes / MB;
+    return Math.ceil(mb) * MB;
+  }
+  if (bytes >= KB) {
+    const kb = bytes / KB;
+    return Math.ceil(kb) * KB;
+  }
+  return Math.ceil(bytes);
+};
+
 const normalizeCpuList = (val) => {
   if (Array.isArray(val)) return val;
   if (typeof val === 'string') {
@@ -601,26 +624,35 @@ export default function JobDetails() {
   const avgCpu = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length : 0;
   const avgMem = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length : 0;
 
+  const maxCpu = derivedSeries.length
+    ? Math.max(...derivedSeries.map(d => d.cpu_eff_pct))
+    : 0;
+  const maxMem = derivedSeries.length
+    ? Math.max(...derivedSeries.map(d => d.mem_pct))
+    : 0;
+
   // Recommended booked resources for next run:
-  // recommended = (percentage used + 2) * booked / 100
+  // recommended = (percentage used + 10) * booked / 100
   const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
 
-  // raw factors from the formula
-  const rawCpuFactor = Math.max(0, (avgCpu + 2) / 100);   // (used% + 2) as 0–1 factor
-  const rawMemFactor = Math.max(0, (avgMem + 2) / 100);
+// raw factors from the formula (can now exceed 1.0, no cap)
+const rawCpuFactor = Math.max(0, (maxCpu + 10) / 100);
+const rawMemFactor = Math.max(0, (maxMem + 10) / 100);
 
-  // apply cap at 100% of current booking
-  const cpuFactor = Math.min(rawCpuFactor, 1);
-  const memFactor = Math.min(rawMemFactor, 1);
+// keep full factors for text / logic
+const cpuFactor = rawCpuFactor;
+const memFactor = rawMemFactor;
 
-  const recommendedCpuCount = bookedCpuCount
-    ? Math.max(1, Math.round(bookedCpuCount * cpuFactor))
-    : null;
+// CPU: round *up* to the next whole core, at least 1
+const recommendedCpuCount = bookedCpuCount
+  ? Math.max(1, Math.ceil(bookedCpuCount * cpuFactor))
+  : null;
 
-  const recommendedMemBytes = bookedMemBytes
-    ? bookedMemBytes * memFactor
-    : null;
+// Memory: compute raw then round *up* to next whole unit (GB/MB/KB/bytes)
+const recommendedMemBytes = bookedMemBytes
+  ? roundBytesUp(bookedMemBytes * memFactor)
+  : null;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -732,9 +764,9 @@ export default function JobDetails() {
               </div>
 
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
-                Based on this job&apos;s average utilisation, recommended future requests are computed as:&nbsp;
+                Based on this job&apos;s peak utilisation during this run, recommended future requests are computed as:&nbsp;
                 <span className="inline-block px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 font-mono text-xs">
-                  (percentage used + 2) × booked / 100
+                  (max % used + 10) × booked / 100
                 </span>
                 .
               </p>
@@ -772,6 +804,17 @@ export default function JobDetails() {
 
                     <div className="flex items-center justify-between">
                       <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Max used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {bookedCpuCount
+                          ? `${((maxCpu / 100) * bookedCpuCount).toFixed(2)} cores`
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
                         Recommended next request
                       </span>
                       <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
@@ -788,7 +831,7 @@ export default function JobDetails() {
                           />
                         </div>
                         <p className="mt-1 text-xs text-blue-800/80 dark:text-blue-200/80">
-                          Using {(cpuFactor * 100).toFixed(1)}% of current booking next time.
+                          Use {(cpuFactor * 100).toFixed(1)}% of current booking next time.
                         </p>
                       </div>
                     )}
@@ -827,6 +870,17 @@ export default function JobDetails() {
 
                     <div className="flex items-center justify-between">
                       <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Max used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        {bookedMemBytes
+                          ? formatBytes((maxMem / 100) * bookedMemBytes)
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
                         Recommended next request
                       </span>
                       <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
@@ -843,7 +897,7 @@ export default function JobDetails() {
                           />
                         </div>
                         <p className="mt-1 text-xs text-purple-800/80 dark:text-purple-200/80">
-                          Using {(memFactor * 100).toFixed(1)}% of current booking next time.
+                          Use {(memFactor * 100).toFixed(1)}% of current booking next time.
                         </p>
                       </div>
                     )}

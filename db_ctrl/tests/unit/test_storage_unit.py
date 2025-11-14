@@ -1,10 +1,7 @@
-# db_ctrl/tests/test_storage_unit.py
 import pytest
 from app import storage
 
-# Mark the whole module as "unit" so your CI's optional -m unit selector will pick it up
 pytestmark = pytest.mark.unit
-
 
 def test_count_rows_returns_int(monkeypatch):
     class DummyCursor:

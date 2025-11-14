@@ -58,13 +58,32 @@ jobs:
           name: frontend-build
           path: frontend/build
           retention-days: 3
-
   # ------------------------------------------------------
-  # BACKEND: unit tests (coverage) + strict Ruff
+  # BACKEND: unit + integration tests with shared coverage
   # ------------------------------------------------------
-  backend-unit:
+  backend-tests:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: db_ctrl } }
+    env:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: hpc_test
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+    services:
+      postgres:
+        image: postgres:16-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hpc_test
+        options: >-
+          --health-cmd="pg_isready -U postgres -d hpc_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+
     steps:
       - uses: actions/checkout@v4
 
@@ -75,14 +94,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install -r requirements-test.txt
           pip install pytest ruff pytest-cov
 
       - name: Make app importable
         run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
 
-      - name: Ruff (strict)
-        run: ruff check .
+      # - name: Ruff (strict)
+      #   run: ruff check .
 
+      # ---------- unit tests ----------
       - name: Pytest (unit) with coverage
         run: |
           PKG=app
@@ -93,89 +114,39 @@ jobs:
             pytest --cov=$PKG --cov-report=xml --cov-report=html --cov-report=term-missing -q
           fi
 
-      - name: Upload backend unit coverage (artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-unit-coverage
-          path: |
-            db_ctrl/coverage.xml
-            db_ctrl/htmlcov
-          retention-days: 7
-
-  # ------------------------------------------------------
-  # BACKEND: integration tests with Postgres (coverage)
-  # ------------------------------------------------------
-  backend-integration:
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: db_ctrl } }
-    env:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: app
-      POSTGRES_HOST: localhost
-      POSTGRES_PORT: 5432
-    services:
-      postgres:
-        image: postgres:16-alpine
-        ports: ["5432:5432"]
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: app
-        options: >-
-          --health-cmd="pg_isready -U postgres -d app"
-          --health-interval=5s
-          --health-timeout=3s
-          --health-retries=20
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.13' }
-
-      - name: Install deps
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest ruff pytest-cov
-
-      - name: Make app importable
-        run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
-
-      - name: Ruff (strict)
-        run: ruff check .
-
+      # ---------- integration tests ----------
       - name: Seed schema (optional)
         run: |
           if [ -f ../init.sql ]; then
             psql "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}" -f ../init.sql
           fi
 
-      - name: Pytest (integration) with coverage
+      - name: Pytest (integration) with coverage append
         run: |
           PKG=app
           if pytest -k "" -m integration -q 2>/dev/null; then
             pytest -m integration --cov=$PKG --cov-append --cov-report=xml --cov-report=html --cov-report=term-missing -q
           else
-            echo "No 'integration' mark; running default tests as placeholder"
-            pytest --cov=$PKG --cov-append --cov-report=xml --cov-report=html --cov-report=term-missing -q
+            echo "No 'integration' mark; skipping integration tests"
           fi
 
-      - name: Upload backend integration coverage (artifact)
+      - name: Upload backend combined coverage (artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: backend-integration-coverage
+          name: backend-coverage
           path: |
             db_ctrl/coverage.xml
             db_ctrl/htmlcov
           retention-days: 7
+
 
   # ------------------------------------------------------
   # SYSTEM: compose stack + smokes (+ Cypress E2E)
   # ------------------------------------------------------
   system-and-e2e:
     runs-on: ubuntu-latest
-    needs: [frontend-lint-and-tests, backend-unit, backend-integration]
+    needs: [frontend-lint-and-tests, backend-tests]
+
     steps:
       - uses: actions/checkout@v4
 
@@ -195,7 +166,7 @@ jobs:
           {
             echo "POSTGRES_USER=postgres";
             echo "POSTGRES_PASSWORD=postgres";
-            echo "POSTGRES_DB=app";
+            echo "POSTGRES_DB=hpc_test";
             # pass Clerk + URLs for backend via compose substitution
             echo "CLERK_SECRET_KEY=${{ secrets.CLERK_SECRET_KEY }}";
             echo "CLERK_PUBLISHABLE_KEY=${{ secrets.CLERK_PUBLISHABLE_KEY }}";

@@ -316,10 +316,13 @@ export default function TimeSeriesChart({
           <g key={metric.key} className={metric.color}>
             {points.length > 1 && (
               <path
-                d={`${path} L ${points[points.length - 1][0]} ${height - margin.bottom} L ${points[0][0]} ${height - margin.bottom} Z`}
+                d={`${path} L ${points[points.length - 1][0]} ${height - margin.bottom} L ${
+                  points[0][0]
+                } ${height - margin.bottom} Z`}
                 fill={`url(#area-${metric.key})`}
               />
             )}
+
             {points.length > 0 && (
               <path
                 d={path}
@@ -330,6 +333,18 @@ export default function TimeSeriesChart({
                 vectorEffect="non-scaling-stroke"
               />
             )}
+
+            {/* Always show a dot when there's exactly one point */}
+            {points.length === 1 && (
+              <circle
+                cx={points[0][0]}
+                cy={points[0][1]}
+                r="4"
+                fill="currentColor"
+              />
+            )}
+
+            {/* Extra hover dot on top when hovering */}
             {hoverD && Number.isFinite(hoverD[metric.key]) && (
               <circle
                 cx={hoverX}

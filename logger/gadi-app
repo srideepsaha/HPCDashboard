@@ -310,6 +310,7 @@ run_cmd() {
       --source-name "$LOG" \
       --batch-size 1 \
       --poll-interval 0.5 \
+      --exit-on-job-end \
       --idle-exit-seconds 600 \
       --endpoint "${API_BASE%/}/ingest/buffer/bulk"
   else

@@ -577,9 +577,9 @@ def jobs_overview(
     ),
     sort_by: str = Query(
         "job_id",
-        regex="^(job_id|project|avg_cpu|booked_mem_gb|booked_walltime|job_status)$",
+        pattern="^(job_id|project|avg_cpu|booked_mem_gb|booked_walltime|job_status)$",
     ),
-    sort_dir: str = Query("desc", regex="^(asc|desc)$"),
+    sort_dir: str = Query("desc", pattern="^(asc|desc)$"),
     page: int = 1,
     page_size: int = 20,
     credentials=Depends(clerk_auth_guard) if clerk_auth_guard else None,
