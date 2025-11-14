@@ -831,7 +831,7 @@ const recommendedMemBytes = bookedMemBytes
                           />
                         </div>
                         <p className="mt-1 text-xs text-blue-800/80 dark:text-blue-200/80">
-                          Using {(cpuFactor * 100).toFixed(1)}% of current booking next time.
+                          Use {(cpuFactor * 100).toFixed(1)}% of current booking next time.
                         </p>
                       </div>
                     )}
@@ -897,7 +897,7 @@ const recommendedMemBytes = bookedMemBytes
                           />
                         </div>
                         <p className="mt-1 text-xs text-purple-800/80 dark:text-purple-200/80">
-                          Using {(memFactor * 100).toFixed(1)}% of current booking next time.
+                          Use {(memFactor * 100).toFixed(1)}% of current booking next time.
                         </p>
                       </div>
                     )}
