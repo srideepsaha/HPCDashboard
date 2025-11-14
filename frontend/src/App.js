@@ -5,6 +5,7 @@ import SignIn from './SignIn';
 import DashboardHome from './DashboardHome';
 import Profile from './Profile';
 import JobDetails from './JobDetails';
+import Documentation from './Documentation';
 import './App.css';
 
 import { useClerk, RedirectToSignIn } from '@clerk/clerk-react';
@@ -195,6 +196,27 @@ function App() {
         <JobDetails />
       </AuthReady>
     );
+    if (path === '/documentation') {
+        return <Documentation />;
+    };
+  // if (path === '/signup') {
+  //   return <SignUp />;
+  // }
+  // if (path === '/signin') {
+  //   return <SignIn />;
+  // }
+  // if (path === '/dashboard') {
+  //   return <DashboardHome />;
+  // }
+  // if (path === '/profile') {
+  //   return <Profile />;
+  // }
+  // if (path === '/documentation') {
+  //   return <Documentation />;
+  // }
+  // if (path.startsWith('/job/')) {
+  //   return <JobDetails />;
+  // }
 
   const handleSignIn = () => {
     window.location.href = '/signin';

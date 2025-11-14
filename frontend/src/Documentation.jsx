@@ -1,0 +1,358 @@
+import React from 'react';
+
+export default function Documentation() {
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+      {/* Top Nav */}
+      <nav className="sticky top-0 z-10 backdrop-blur bg-white/75 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => window.history.back()}
+              className="inline-flex items-center text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+              </svg>
+              Back
+            </button>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => window.location.href = '/dashboard'}
+              className="inline-flex items-center px-3 py-1.5 rounded-md bg-blue-600 text-white hover:bg-blue-700"
+            >
+              Dashboard
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-gray-900 dark:text-gray-100 mb-2">Documentation</h1>
+          <p className="text-lg text-gray-600 dark:text-gray-400">Learn how to use the HPC Resource Dashboard</p>
+        </div>
+
+        <div className="space-y-12">
+          {/* Overview */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Overview</h2>
+            <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
+              The HPC Resource Dashboard is a comprehensive tool for monitoring and analyzing high-performance computing job performance. 
+              It helps you track CPU efficiency, memory usage, and resource utilization across your computing jobs.
+            </p>
+          </section>
+
+          {/* Getting Started */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Getting Started</h2>
+            <div className="space-y-6">
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg font-semibold">1</div>
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Upload Job Data</h3>
+                  <p className="text-gray-600 dark:text-gray-400 mt-1">
+                    Click the "New Job" button in the navigation bar to open the job submission modal.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg font-semibold">2</div>
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Choose Your Method</h3>
+                  <p className="text-gray-600 dark:text-gray-400 mt-1">
+                    Either upload a JSON/NDJSON log file or manually enter job data through the form.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg font-semibold">3</div>
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">View Results</h3>
+                  <p className="text-gray-600 dark:text-gray-400 mt-1">
+                    After uploading, you'll be redirected to the job details page with comprehensive metrics and visualizations.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* File Upload Guide */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Uploading Log Files</h2>
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-5 space-y-4">
+              <h3 className="text-lg font-medium text-blue-900 dark:text-blue-200">Supported Formats</h3>
+              <ul className="space-y-3">
+                <li className="flex items-start gap-3 text-blue-800 dark:text-blue-300">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div>
+                    <strong>JSON:</strong> Array of job metrics objects
+                    <code className="block mt-1 bg-blue-100 dark:bg-blue-800 px-2 py-1 rounded text-xs font-mono">
+                      [&#123;"job_id": "...", "cpu_pct_sum": 280.5, ...&#125;, ...]
+                    </code>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3 text-blue-800 dark:text-blue-300">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <div>
+                    <strong>NDJSON:</strong> Newline-delimited JSON (one object per line)
+                    <code className="block mt-1 bg-blue-100 dark:bg-blue-800 px-2 py-1 rounded text-xs font-mono">
+                      &#123;"job_id": "...", "cpu_pct_sum": 280.5&#125;<br/>
+                      &#123;"job_id": "...", "cpu_pct_sum": 253.9&#125;
+                    </code>
+                  </div>
+                </li>
+              </ul>
+              <div className="pt-3 border-t border-blue-200 dark:border-blue-800">
+                <p className="text-sm text-blue-800 dark:text-blue-300 font-medium mb-2">⚠️ Important Note:</p>
+                <p className="text-sm text-blue-700 dark:text-blue-400">
+                  Event markers (lines with <code className="bg-blue-100 dark:bg-blue-800 px-1.5 py-0.5 rounded font-mono">"event"</code> field like 
+                  <code className="bg-blue-100 dark:bg-blue-800 px-1.5 py-0.5 rounded font-mono">job_start</code> or 
+                  <code className="bg-blue-100 dark:bg-blue-800 px-1.5 py-0.5 rounded font-mono">job_end</code>) are automatically filtered out. 
+                  Only metrics data will be displayed in the table and charts.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Required Fields */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Required Data Fields</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="bg-gray-50 dark:bg-gray-700/40 rounded-lg p-5">
+                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                  <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+                  </svg>
+                  Job Identification
+                </h3>
+                <ul className="space-y-2 text-gray-600 dark:text-gray-400">
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">user_id</code>
+                    <span className="text-sm">User identifier</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">job_id</code>
+                    <span className="text-sm">Unique job ID</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">job_name</code>
+                    <span className="text-sm">Job name</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">project</code>
+                    <span className="text-sm">Project name</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">queue</code>
+                    <span className="text-sm">Queue name</span>
+                  </li>
+                </ul>
+              </div>
+              <div className="bg-gray-50 dark:bg-gray-700/40 rounded-lg p-5">
+                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                  <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  Resource Metrics
+                </h3>
+                <ul className="space-y-2 text-gray-600 dark:text-gray-400">
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">cpu_pct_sum</code>
+                    <span className="text-sm">Total CPU usage</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">rss_bytes_sum</code>
+                    <span className="text-sm">Memory usage (bytes)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">allowed_cpus</code>
+                    <span className="text-sm">CPU allocation array</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">n_procs</code>
+                    <span className="text-sm">Process count</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <code className="text-sm font-mono bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">t</code>
+                    <span className="text-sm">Unix timestamp</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* Understanding Metrics */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Understanding Metrics</h2>
+            <div className="space-y-6">
+              <div className="border-l-4 border-green-500 pl-5 py-2">
+                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">CPU Efficiency</h3>
+                <p className="text-gray-600 dark:text-gray-400 mb-3">
+                  Shows how effectively your job uses allocated CPU resources. Higher percentages indicate better utilization.
+                </p>
+                <div className="space-y-1 text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-green-600"></span>
+                    <span className="text-green-600 dark:text-green-400 font-medium">&gt;70% = Excellent</span>
+                    <span className="text-gray-500">- Optimal resource utilization</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-yellow-500"></span>
+                    <span className="text-yellow-600 dark:text-yellow-400 font-medium">40-70% = Good</span>
+                    <span className="text-gray-500">- Acceptable performance</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-red-600"></span>
+                    <span className="text-red-600 dark:text-red-400 font-medium">&lt;40% = Needs Optimization</span>
+                    <span className="text-gray-500">- Consider reducing CPU allocation</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-l-4 border-purple-500 pl-5 py-2">
+                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">Memory Usage</h3>
+                <p className="text-gray-600 dark:text-gray-400">
+                  Displays memory consumption relative to booked memory. Helps identify over or under-provisioning.
+                  High memory usage (&gt;90%) may indicate need for more allocation, while low usage (&lt;30%) suggests over-provisioning.
+                </p>
+              </div>
+
+              <div className="border-l-4 border-blue-500 pl-5 py-2">
+                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">Time Series Charts</h3>
+                <p className="text-gray-600 dark:text-gray-400">
+                  Visualize how resource usage changes over the job's runtime to identify patterns and bottlenecks.
+                  Spikes or dips in the charts can indicate initialization, I/O operations, or computational phases.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Key Features */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Key Features</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-12 h-12 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center">
+                  <svg className="w-7 h-7 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-1">Real-time Monitoring</h3>
+                  <p className="text-gray-600 dark:text-gray-400">Track job performance with detailed time-series data captured at regular intervals</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-12 h-12 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center">
+                  <svg className="w-7 h-7 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-1">Interactive Charts</h3>
+                  <p className="text-gray-600 dark:text-gray-400">Visualize CPU and memory trends over time with dynamic, responsive charts</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-12 h-12 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center">
+                  <svg className="w-7 h-7 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-1">Data Export</h3>
+                  <p className="text-gray-600 dark:text-gray-400">Export job data in PDF or CSV formats for reports and further analysis</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-12 h-12 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center">
+                  <svg className="w-7 h-7 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-1">Detailed Tables</h3>
+                  <p className="text-gray-600 dark:text-gray-400">View granular metrics in comprehensive, easy-to-read data tables</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Tips */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Tips for Best Results</h2>
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-5">
+              <ul className="space-y-3">
+                <li className="flex items-start gap-3 text-yellow-900 dark:text-yellow-200">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span><strong>Upload complete log files</strong> for comprehensive analysis - partial logs may not show the full picture</span>
+                </li>
+                <li className="flex items-start gap-3 text-yellow-900 dark:text-yellow-200">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span><strong>Check CPU efficiency trends</strong> to optimize resource allocation and reduce waste</span>
+                </li>
+                <li className="flex items-start gap-3 text-yellow-900 dark:text-yellow-200">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span><strong>Use time series charts</strong> to identify performance bottlenecks and optimize job parameters</span>
+                </li>
+                <li className="flex items-start gap-3 text-yellow-900 dark:text-yellow-200">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span><strong>Compare multiple jobs</strong> to establish performance baselines and identify anomalies</span>
+                </li>
+              </ul>
+            </div>
+          </section>
+
+          {/* Support */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Need Help?</h2>
+            <p className="text-gray-700 dark:text-gray-300 mb-4">
+              For additional support or questions, please contact your system administrator or refer to your HPC cluster's documentation.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => window.location.href = '/dashboard'}
+                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+              >
+                Back to Dashboard
+              </button>
+              <button
+                onClick={() => window.location.href = '/profile'}
+                className="px-6 py-2 bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors font-medium"
+              >
+                View Profile
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      {/* Footer */}
+      <footer className="mt-12 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 py-6">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 text-center text-sm text-gray-600 dark:text-gray-400">
+          <p>&copy; 2025 HPC Resource Dashboard. All rights reserved.</p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
