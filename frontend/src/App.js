@@ -196,27 +196,13 @@ function App() {
         <JobDetails />
       </AuthReady>
     );
-    if (path === '/documentation') {
-        return <Documentation />;
-    };
-  // if (path === '/signup') {
-  //   return <SignUp />;
-  // }
-  // if (path === '/signin') {
-  //   return <SignIn />;
-  // }
-  // if (path === '/dashboard') {
-  //   return <DashboardHome />;
-  // }
-  // if (path === '/profile') {
-  //   return <Profile />;
-  // }
-  // if (path === '/documentation') {
-  //   return <Documentation />;
-  // }
-  // if (path.startsWith('/job/')) {
-  //   return <JobDetails />;
-  // }
+
+  if (path === '/documentation') 
+    return (
+      <AuthReady revalidateOnTabVisible={false}>
+        <Documentation />
+      </AuthReady>
+    );
 
   const handleSignIn = () => {
     window.location.href = '/signin';
