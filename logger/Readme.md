@@ -148,14 +148,3 @@ Everything is automated.
 - Teaching HPC users simple job submission  
 - Workflows where reproducibility + logging matter
 
----
-
-# ❤️ Support
-
-If you need help adding:
-- GPU support  
-- job arrays  
-- auto-scaling MPI sizes  
-- or API integration
-
-just ask.
