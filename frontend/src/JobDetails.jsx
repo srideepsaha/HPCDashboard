@@ -624,14 +624,21 @@ export default function JobDetails() {
   const avgCpu = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.cpu_eff_pct, 0) / derivedSeries.length : 0;
   const avgMem = derivedSeries.length ? derivedSeries.reduce((s, d) => s + d.mem_pct, 0) / derivedSeries.length : 0;
 
+  const maxCpu = derivedSeries.length
+    ? Math.max(...derivedSeries.map(d => d.cpu_eff_pct))
+    : 0;
+  const maxMem = derivedSeries.length
+    ? Math.max(...derivedSeries.map(d => d.mem_pct))
+    : 0;
+
   // Recommended booked resources for next run:
   // recommended = (percentage used + 10) * booked / 100
   const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
 
 // raw factors from the formula (can now exceed 1.0, no cap)
-const rawCpuFactor = Math.max(0, (avgCpu + 10) / 100);
-const rawMemFactor = Math.max(0, (avgMem + 10) / 100);
+const rawCpuFactor = Math.max(0, (maxCpu + 10) / 100);
+const rawMemFactor = Math.max(0, (maxMem + 10) / 100);
 
 // keep full factors for text / logic
 const cpuFactor = rawCpuFactor;
@@ -757,9 +764,9 @@ const recommendedMemBytes = bookedMemBytes
               </div>
 
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
-                Based on this job&apos;s average utilisation, recommended future requests are computed as:&nbsp;
+                Based on this job&apos;s peak utilisation during this run, recommended future requests are computed as:&nbsp;
                 <span className="inline-block px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 font-mono text-xs">
-                  (percentage used + 10) × booked / 100
+                  (max % used + 10) × booked / 100
                 </span>
                 .
               </p>
@@ -791,6 +798,17 @@ const recommendedMemBytes = bookedMemBytes
                       <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
                         {bookedCpuCount
                           ? `${((avgCpu / 100) * bookedCpuCount).toFixed(2)} cores`
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Max used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {bookedCpuCount
+                          ? `${((maxCpu / 100) * bookedCpuCount).toFixed(2)} cores`
                           : '—'}
                       </span>
                     </div>
@@ -846,6 +864,17 @@ const recommendedMemBytes = bookedMemBytes
                       <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
                         {bookedMemBytes
                           ? formatBytes((avgMem / 100) * bookedMemBytes)
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Max used
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                        {bookedMemBytes
+                          ? formatBytes((maxMem / 100) * bookedMemBytes)
                           : '—'}
                       </span>
                     </div>
