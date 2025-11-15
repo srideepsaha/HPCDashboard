@@ -280,16 +280,6 @@ function Gauge({ title, value }) {
           </span>
         </div>
       </div>
-      {(value < 70) && (
-        <div className="mt-2 text-center">
-          <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
-            {value < 40 ? 'Severe underutilization' : 'Moderate underutilization'}
-          </p>
-          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-            Consider requesting fewer resources next time
-          </p>
-        </div>
-      )}
     </div>
   );
 }
@@ -636,23 +626,23 @@ export default function JobDetails() {
   const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
 
-// raw factors from the formula (can now exceed 1.0, no cap)
-const rawCpuFactor = Math.max(0, (maxCpu + 10) / 100);
-const rawMemFactor = Math.max(0, (maxMem + 10) / 100);
+  // raw factors from the formula (can now exceed 1.0, no cap)
+  const rawCpuFactor = Math.max(0, (maxCpu + 10) / 100);
+  const rawMemFactor = Math.max(0, (maxMem + 10) / 100);
 
-// keep full factors for text / logic
-const cpuFactor = rawCpuFactor;
-const memFactor = rawMemFactor;
+  // keep full factors for text / logic
+  const cpuFactor = rawCpuFactor;
+  const memFactor = rawMemFactor;
 
-// CPU: round *up* to the next whole core, at least 1
-const recommendedCpuCount = bookedCpuCount
-  ? Math.max(1, Math.ceil(bookedCpuCount * cpuFactor))
-  : null;
+  // CPU: round *up* to the next whole core, at least 1
+  const recommendedCpuCount = bookedCpuCount
+    ? Math.max(1, Math.ceil(bookedCpuCount * cpuFactor))
+    : null;
 
-// Memory: compute raw then round *up* to next whole unit (GB/MB/KB/bytes)
-const recommendedMemBytes = bookedMemBytes
-  ? roundBytesUp(bookedMemBytes * memFactor)
-  : null;
+  // Memory: compute raw then round *up* to next whole unit (GB/MB/KB/bytes)
+  const recommendedMemBytes = bookedMemBytes
+    ? roundBytesUp(bookedMemBytes * memFactor)
+    : null;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -778,7 +768,7 @@ const recommendedMemBytes = bookedMemBytes
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
                       <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
-                        CPU 
+                        CPU
                       </span>
                     </div>
                     {bookedCpuCount ? (
@@ -844,7 +834,7 @@ const recommendedMemBytes = bookedMemBytes
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
                       <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">
-                        Memory 
+                        Memory
                       </span>
                     </div>
                     {bookedMemBytes ? (
