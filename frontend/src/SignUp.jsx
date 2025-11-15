@@ -31,7 +31,6 @@ export default function SignUp() {
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirm, setShowConfirm] = React.useState(false);
-  const [agree, setAgree] = React.useState(false);
 
   const [errors, setErrors] = React.useState({});
   const [submitting, setSubmitting] = React.useState(false);
@@ -71,7 +70,6 @@ export default function SignUp() {
     }
     if (!confirmPassword) newErrors.confirmPassword = 'Confirm your password';
     else if (password !== confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
-    if (!agree) newErrors.agree = 'You must accept the terms';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -190,8 +188,7 @@ export default function SignUp() {
     !username ||
     !email ||
     !password ||
-    !confirmPassword ||
-    !agree;
+    !confirmPassword;
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -387,29 +384,6 @@ export default function SignUp() {
                 {errors.confirmPassword && (
                   <p className="mt-1 text-xs text-red-600">{errors.confirmPassword}</p>
                 )}
-              </div>
-
-              <div className="pt-2">
-                <label className="inline-flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-700"
-                    checked={agree}
-                    onChange={(e) => setAgree(e.target.checked)}
-                  />
-                  <span>
-                    I agree to the{' '}
-                    <a className="underline hover:text-blue-600" href="/terms">
-                      Terms
-                    </a>{' '}
-                    and{' '}
-                    <a className="underline hover:text-blue-600" href="/privacy">
-                      Privacy Policy
-                    </a>
-                    .
-                  </span>
-                </label>
-                {errors.agree && <p className="mt-1 text-xs text-red-600">{errors.agree}</p>}
               </div>
 
               <button
