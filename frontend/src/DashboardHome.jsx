@@ -1092,11 +1092,6 @@ export default function DashboardHome() {
                       })
                     )}
                   </div>
-                  <div className="p-3 border-t border-gray-200 dark:border-gray-700">
-                    <button className="w-full text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
-                      View all notifications
-                    </button>
-                  </div>
                 </div>
               )}
             </div>
