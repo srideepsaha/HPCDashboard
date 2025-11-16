@@ -25,10 +25,7 @@ describe('Clerk Sign Up flow', () => {
     cy.get('#password').type('BreadnButterTest1');
     cy.get('#confirmPassword').type('BreadnButterTest1');
 
-    // Agree to terms (first checkbox on the page)
-    cy.get('input[type="checkbox"]').first().check({ force: true });
-
-    // Button enables only when all fields + terms are valid
+    // Button enables only when all required fields are valid
     cy.contains('button', 'Create account').should('not.be.disabled').click();
 
     // Component switches to "Verify your email" step
