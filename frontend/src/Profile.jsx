@@ -12,6 +12,8 @@ export default function Profile() {
   const { theme, toggleTheme } = useTheme();
   const { user, isLoaded } = useUser();
   const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
+  const newPasswordInputId = 'profile-new-password';
+  const confirmPasswordInputId = 'profile-confirm-password';
 
   // ------- Clerk-derived basics -------
   const firstName = user?.firstName || '';
@@ -314,9 +316,10 @@ export default function Profile() {
           <SignedIn>
             <form onSubmit={handleChangePassword} className="space-y-4 max-w-md mt-4">
               <div>
-                <label className="block text-sm mb-1">New password</label>
+                <label className="block text-sm mb-1" htmlFor={newPasswordInputId}>New password</label>
                 <div className="relative">
                   <input
+                    id={newPasswordInputId}
                     type={showNew ? 'text' : 'password'}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-12 text-sm dark:border-gray-700 dark:bg-gray-900"
                     value={newPassword}
@@ -332,9 +335,10 @@ export default function Profile() {
               </div>
 
               <div>
-                <label className="block text-sm mb-1">Confirm new password</label>
+                <label className="block text-sm mb-1" htmlFor={confirmPasswordInputId}>Confirm new password</label>
                 <div className="relative">
                   <input
+                    id={confirmPasswordInputId}
                     type={showConf ? 'text' : 'password'}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-12 text-sm dark:border-gray-700 dark:bg-gray-900"
                     value={confirmPassword}
