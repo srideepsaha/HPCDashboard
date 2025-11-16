@@ -122,6 +122,128 @@ export default function Documentation() {
             </div>
           </section>
 
+          {/* Live Logging */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Real-Time Job Monitoring</h2>
+            
+            <div className="mb-6">
+              <p className="text-gray-700 dark:text-gray-300 leading-relaxed mb-4">
+                The HPC Resource Dashboard supports <strong>real-time streaming</strong> of job metrics as your HPC jobs are running. 
+                This live logging feature allows you to monitor resource usage without waiting for job completion.
+              </p>
+            </div>
+
+            <div className="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/20 dark:to-indigo-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-6 mb-6">
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0">
+                  <svg className="w-8 h-8 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-purple-900 dark:text-purple-200 mb-3">How Live Streaming Works</h3>
+                  <div className="space-y-3 text-purple-800 dark:text-purple-300">
+                    <div className="flex items-start gap-3">
+                      <span className="flex-shrink-0 w-6 h-6 rounded-full bg-purple-600 dark:bg-purple-500 text-white flex items-center justify-center text-sm font-bold">1</span>
+                      <p><strong>Job Execution:</strong> Your HPC job runs with the monitoring script that captures resource metrics (CPU, memory, processes) at regular intervals.</p>
+                    </div>
+                    <div className="flex items-start gap-3">
+                      <span className="flex-shrink-0 w-6 h-6 rounded-full bg-purple-600 dark:bg-purple-500 text-white flex items-center justify-center text-sm font-bold">2</span>
+                      <p><strong>Stream Ingestion:</strong> Metrics are sent in real-time via HTTP POST to the dashboard's ingestion API endpoint using Server-Sent Events (SSE).</p>
+                    </div>
+                    <div className="flex items-start gap-3">
+                      <span className="flex-shrink-0 w-6 h-6 rounded-full bg-purple-600 dark:bg-purple-500 text-white flex items-center justify-center text-sm font-bold">3</span>
+                      <p><strong>Live Dashboard Updates:</strong> The dashboard automatically refreshes to display new metrics as they arrive, showing up-to-date job performance.</p>
+                    </div>
+                    <div className="flex items-start gap-3">
+                      <span className="flex-shrink-0 w-6 h-6 rounded-full bg-purple-600 dark:bg-purple-500 text-white flex items-center justify-center text-sm font-bold">4</span>
+                      <p><strong>Real-Time Notifications:</strong> You receive instant notifications about job status changes, completion, or failures through the notification bell icon.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+              <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-lg p-5">
+                <div className="flex items-center gap-3 mb-3">
+                  <svg className="w-6 h-6 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <h3 className="text-lg font-semibold text-emerald-900 dark:text-emerald-200">Benefits</h3>
+                </div>
+                <ul className="space-y-2 text-emerald-800 dark:text-emerald-300 text-sm">
+                  <li className="flex items-start gap-2">
+                    <span className="text-emerald-600 dark:text-emerald-400 mt-0.5">✓</span>
+                    <span>Monitor jobs in progress without SSH access</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-emerald-600 dark:text-emerald-400 mt-0.5">✓</span>
+                    <span>Identify resource issues while job is still running</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-emerald-600 dark:text-emerald-400 mt-0.5">✓</span>
+                    <span>Cancel inefficient jobs early to save resources</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-emerald-600 dark:text-emerald-400 mt-0.5">✓</span>
+                    <span>Receive instant alerts on job completion or errors</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-5">
+                <div className="flex items-center gap-3 mb-3">
+                  <svg className="w-6 h-6 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  <h3 className="text-lg font-semibold text-amber-900 dark:text-amber-200">Technical Details</h3>
+                </div>
+                <ul className="space-y-2 text-amber-800 dark:text-amber-300 text-sm">
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-600 dark:text-amber-400 mt-0.5">•</span>
+                    <span>Uses Server-Sent Events (SSE) for efficient streaming</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-600 dark:text-amber-400 mt-0.5">•</span>
+                    <span>Metrics collected at configurable intervals (default: 1s)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-600 dark:text-amber-400 mt-0.5">•</span>
+                    <span>Automatic reconnection on connection loss</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-600 dark:text-amber-400 mt-0.5">•</span>
+                    <span>Secure token-based authentication</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-5">
+              <h3 className="text-lg font-semibold text-blue-900 dark:text-blue-200 mb-3 flex items-center gap-2">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Setting Up Live Streaming
+              </h3>
+              <p className="text-blue-800 dark:text-blue-300 mb-3 text-sm">
+                To enable real-time monitoring for your HPC jobs, use the monitoring script with the API endpoint:
+              </p>
+              <div className="bg-blue-100 dark:bg-blue-900/40 rounded p-3 font-mono text-xs text-blue-900 dark:text-blue-200 overflow-x-auto">
+                <code>
+                  ./gadi-app run --target "your_command" \<br />
+                  &nbsp;&nbsp;--api-base "https://your-dashboard-url" \<br />
+                  &nbsp;&nbsp;--api-token "your-ingest-token"
+                </code>
+              </div>
+              <p className="text-blue-800 dark:text-blue-300 mt-3 text-sm">
+                <strong>Note:</strong> You can find your ingest token in the Profile page under the "API Access" section.
+              </p>
+            </div>
+          </section>
+
           {/* Required Fields */}
           <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
             <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Required Data Fields</h2>
