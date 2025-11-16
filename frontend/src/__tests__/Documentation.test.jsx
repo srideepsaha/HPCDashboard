@@ -3,25 +3,27 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Documentation from '../Documentation';
 
-describe('Documentation',()=>{
+describe('Documentation', () => {
   beforeEach(() => {
+    // Mock window.location and window.history
     delete window.location;
     window.location = { href: '' };
     window.history.back = jest.fn();
   });
+
   afterEach(() => {
     jest.clearAllMocks();
   });
 
-  describe('Page Rendering',()=> {
-    it('renders documentation page with main heading',()=> {
+  describe('Page Rendering', () => {
+    it('renders documentation page with main heading', () => {
       render(<Documentation />);
 
       expect(screen.getByRole('heading', { name: /^documentation$/i, level: 1 })).toBeInTheDocument();
       expect(screen.getByText('Learn how to use the HPC Resource Dashboard')).toBeInTheDocument();
     });
 
-    it('renders navigation bar with back and dashboard buttons',()=> {
+    it('renders navigation bar with back and dashboard buttons', () => {
       render(<Documentation />);
 
       const backButtons = screen.getAllByRole('button', { name: /back/i });
@@ -31,7 +33,7 @@ describe('Documentation',()=>{
       expect(dashboardButtons.length).toBeGreaterThan(0);
     });
 
-    it('renders footer with copyright information',() => {
+    it('renders footer with copyright information', () => {
       render(<Documentation />);
 
       expect(screen.getByText(/© 2025 HPC Resource Dashboard/i)).toBeInTheDocument();
@@ -90,6 +92,7 @@ describe('Documentation',()=>{
       render(<Documentation />);
 
       expect(screen.getByText(/array of job metrics objects/i)).toBeInTheDocument();
+      // Check for JSON and NDJSON formats
       const strongElements = screen.getAllByText((content, element) => {
         return element.tagName === 'STRONG' && /JSON:|NDJSON:/.test(content);
       });
@@ -251,6 +254,7 @@ describe('Documentation',()=>{
       render(<Documentation />);
 
       const dashboardButtons = screen.getAllByRole('button', { name: /dashboard/i });
+      // Should have 2: one in nav, one in support section
       expect(dashboardButtons.length).toBeGreaterThanOrEqual(2);
     });
 
@@ -267,6 +271,7 @@ describe('Documentation',()=>{
       render(<Documentation />);
 
       const backButtons = screen.getAllByRole('button', { name: /back/i });
+      // Click the first back button (in the nav bar)
       await user.click(backButtons[0]);
 
       expect(window.history.back).toHaveBeenCalledTimes(1);
@@ -287,6 +292,7 @@ describe('Documentation',()=>{
       render(<Documentation />);
 
       const dashboardButtons = screen.getAllByRole('button', { name: /dashboard/i });
+      // Click the last dashboard button (in support section)
       await user.click(dashboardButtons[dashboardButtons.length - 1]);
 
       expect(window.location.href).toBe('/dashboard');
@@ -307,6 +313,7 @@ describe('Documentation',()=>{
     it('renders with proper CSS classes for dark mode support', () => {
       const { container } = render(<Documentation />);
 
+      // Check for dark mode classes
       expect(container.querySelector('.dark\\:bg-gray-900')).toBeInTheDocument();
       expect(container.querySelector('.dark\\:text-gray-100')).toBeInTheDocument();
     });
@@ -323,6 +330,7 @@ describe('Documentation',()=>{
     it('renders all major sections', () => {
       render(<Documentation />);
 
+      // Verify all major section headings are present
       expect(screen.getByRole('heading', { name: /^documentation$/i, level: 1 })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /overview/i, level: 2 })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /getting started/i, level: 2 })).toBeInTheDocument();
@@ -338,6 +346,7 @@ describe('Documentation',()=>{
       const { container } = render(<Documentation />);
 
       const svgs = container.querySelectorAll('svg');
+      // Should have multiple SVG icons throughout the page
       expect(svgs.length).toBeGreaterThan(10);
     });
 
@@ -345,6 +354,7 @@ describe('Documentation',()=>{
       const { container } = render(<Documentation />);
 
       const codeElements = container.querySelectorAll('code');
+      // Should have multiple code elements for field names and examples
       expect(codeElements.length).toBeGreaterThan(5);
     });
   });
@@ -363,11 +373,14 @@ describe('Documentation',()=>{
     it('uses semantic HTML structure with proper heading hierarchy', () => {
       render(<Documentation />);
 
+      // Check that h1 exists
       expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
       
+      // Check that h2 headings exist
       const h2Headings = screen.getAllByRole('heading', { level: 2 });
       expect(h2Headings.length).toBeGreaterThan(5);
       
+      // Check that h3 headings exist
       const h3Headings = screen.getAllByRole('heading', { level: 3 });
       expect(h3Headings.length).toBeGreaterThan(5);
     });
