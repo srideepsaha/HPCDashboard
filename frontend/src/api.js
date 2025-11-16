@@ -182,7 +182,8 @@ export async function fetchUserNotifications({ limit = 10 } = {}) {
   if (limit) {
     qs.set("limit", String(Math.max(1, Math.min(limit, 50))));
   }
-  const url = `${API_BASE}/jobs/notifications${qs.size ? `?${qs.toString()}` : ''}`;
+  const query = qs.toString();
+  const url = `${API_BASE}/jobs/notifications${query ? `?${query}` : ''}`;
   const res = await fetchWithAuth(url);
   if (!res.ok) throw new Error(`/jobs/notifications failed: ${res.status}`);
   return res.json();
