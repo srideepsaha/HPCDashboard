@@ -61,13 +61,10 @@ describe('Profile', () => {
   });
 
   const renderProfile = () => render(<Profile />);
-  const getPasswordFields = () => {
-    const inputs = Array.from(document.querySelectorAll('input[type="password"]'));
-    if (inputs.length < 2) {
-      throw new Error('Password inputs not found');
-    }
-    return { newInput: inputs[0], confirmInput: inputs[1] };
-  };
+  const getPasswordFields = () => ({
+    newInput: screen.getByLabelText(/^new password$/i),
+    confirmInput: screen.getByLabelText(/confirm new password/i),
+  });
 
   it('shows basic profile details and handles nav actions', async () => {
     const user = userEvent.setup();
