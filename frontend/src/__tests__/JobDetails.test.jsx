@@ -24,7 +24,6 @@ jest.mock('../api', () => ({
   openJobStream: jest.fn(),
 }));
 
-const TimeSeriesChart = require('../components/TimeSeriesChart').default;
 const DataTable = require('../components/DataTable').default;
 const { useTheme } = require('../hooks/useTheme');
 const { fetchJob, fetchJobTimeseries, openJobStream } = require('../api');
