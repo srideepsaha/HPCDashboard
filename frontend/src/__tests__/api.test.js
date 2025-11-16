@@ -1,7 +1,3 @@
-jest.mock('../sse', () => ({
-  openSSE: jest.fn(),
-}));
-
 import {
   API_BASE,
   openJobsOverviewStream,
@@ -15,6 +11,10 @@ import {
   markNotificationsRead,
 } from '../api';
 import { openSSE } from '../sse';
+
+jest.mock('../sse', () => ({
+  openSSE: jest.fn(),
+}));
 
 describe('api helpers', () => {
   let fetchMock;
