@@ -2,7 +2,6 @@ import pytest
 import math
 from datetime import datetime
 from fastapi import HTTPException
-from app.routers import jobs
 
 # Helper imports
 from app.helpers.ingest_utils import parse_bulk_raw, job_started
