@@ -1,4 +1,4 @@
-# HPC Sprint 2 Authentication(in Progress)
+# HPC Sprint 3(in Progress)
 
 # HPC Resource Dashboard — Clerk + FastAPI Auth Integration
 
