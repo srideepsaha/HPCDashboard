@@ -1126,10 +1126,14 @@ export default function DashboardHome() {
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Welcome */}
-        <section className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-semibold">Welcome back, {displayName}</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-300">Last login: {lastLoginText}</p>
+        <section>
+          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 sm:p-5 shadow-sm">
+            <h2 className="text-lg sm:text-xl font-semibold">
+              Welcome back, {displayName}
+            </h2>
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+              Last login: {lastLoginText}
+            </p>
           </div>
         </section>
 
