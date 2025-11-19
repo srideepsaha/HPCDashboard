@@ -1,5 +1,14 @@
 import React from 'react';
 
+/**
+ * ResourceGauge Component
+ * 
+ * Displays a circular gauge chart for a single metric (e.g., CPU or Memory).
+ * Features:
+ * - Animated progress ring.
+ * - Color-coded based on usage (Green > Yellow > Red).
+ * - Center text showing percentage.
+ */
 export default function ResourceGauge({
   value,
   maxValue,
@@ -15,6 +24,7 @@ export default function ResourceGauge({
   const center = size / 2;
 
   // Color based on percentage
+  /** Returns a text color class based on percentage (Green > Yellow > Red). */
   const getColor = (pct) => {
     if (pct >= 70) return 'text-green-600 dark:text-green-500';
     if (pct >= 30) return 'text-yellow-500 dark:text-yellow-400';
