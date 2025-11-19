@@ -1197,10 +1197,10 @@ export default function DashboardHome() {
                 chartTitle="Memory utilized (%)"
                 gradientId="memoryStroke"
                 gradientStops={[
-                  { offset: '0%', color: '#6ee7b7' },
-                  { offset: '100%', color: '#10b981' },
+                  { offset: '0%', color: '#c084fc' },
+                  { offset: '100%', color: '#9333ea' },
                 ]}
-                dotColor="#059669"
+                dotColor="#9333ea"
                 emptyMessage="No memory utilization samples recorded in the last week."
               />
               {memoryError && !memoryLoading && (
