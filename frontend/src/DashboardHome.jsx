@@ -1,3 +1,12 @@
+/**
+ * DashboardHome Component
+ * 
+ * The main landing page for authenticated users. Displays:
+ * - Key Performance Indicators (KPIs) for jobs (Total, Active, Efficiency, Memory).
+ * - Interactive charts for CPU Efficiency and Memory Utilization over time.
+ * - A list of recent jobs with status and resource usage.
+ * - Real-time updates via Server-Sent Events (SSE).
+ */
 import React from 'react';
 import {
   fetchJobsOverview,
@@ -13,6 +22,10 @@ import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 import { useClerk, useAuth, useUser } from '@clerk/clerk-react';
 
+/**
+ * Renders a responsive SVG line chart with a gradient fill.
+ * Handles missing data points by treating 0 as "no data" or interpolating.
+ */
 function MetricLineChart({
   points,
   loading,
@@ -208,6 +221,10 @@ function MetricLineChart({
 }
 
 
+/**
+ * Simple progress bar component.
+ * Renders a gray track with a colored fill based on the percentage value.
+ */
 function ProgressBar({ value, color = 'bg-blue-600' }) {
   const numeric = Number(value);
   const widthPercent = Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : 0;
@@ -280,6 +297,10 @@ export default function DashboardHome() {
   const [kpiLoading, setKpiLoading] = React.useState(true);
   const [kpiError, setKpiError] = React.useState(null);
 
+  /**
+   * Fetches the latest KPI data (Total Jobs, Active Jobs, Efficiency, Memory).
+   * Updates the `kpiData` state and handles loading/error states.
+   */
   const loadKpis = React.useCallback(async () => {
     setKpiLoading(true);
     setKpiError(null);
@@ -398,6 +419,10 @@ export default function DashboardHome() {
   const countedIntoTotalRef = React.useRef(new Set());
 
   // --- Soft chart refresh (no spinner/flicker) ---
+  /**
+   * Refreshes chart data silently without showing a loading spinner.
+   * Used when live updates occur to keep charts in sync.
+   */
   const softRefreshCharts = React.useCallback(async () => {
     try {
       const [cpu, mem] = await Promise.all([
@@ -534,6 +559,10 @@ export default function DashboardHome() {
   }, [normalizeOverviewJob]);
 
 
+  /**
+   * Fetches the list of recent jobs for the table.
+   * Can suppress the loading spinner for background refreshes.
+   */
   const refreshRecentJobs = React.useCallback(
     async ({ signal, suppressLoading = false } = {}) => {
       const isAborted = () => Boolean(signal?.aborted);
@@ -563,6 +592,10 @@ export default function DashboardHome() {
     [applyOverviewCard, deriveRowsFromMap],
   );
 
+  /**
+   * Fetches user notifications.
+   * Optionally preserves the unread badge count (e.g., when auto-refreshing).
+   */
   const refreshNotifications = React.useCallback(
     async ({ preserveBadge = false } = {}) => {
       setNotificationsLoading(true);
@@ -585,6 +618,10 @@ export default function DashboardHome() {
     [],
   );
 
+  /**
+   * Toggles the notification dropdown.
+   * Marks notifications as read and clears the badge when opening.
+   */
   const handleBellClick = () => {
     const opening = !showNotifications;
     setShowNotifications(opening);
