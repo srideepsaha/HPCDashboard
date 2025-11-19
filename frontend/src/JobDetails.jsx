@@ -1,4 +1,18 @@
 // src/JobDetails.jsx
+
+/**
+ * JobDetails Component
+ * 
+ * Displays detailed information about a specific job, including:
+ * - Real-time resource usage charts (CPU & Memory).
+ * - A data table of job events and metric samples.
+ * - Job metadata (User, Queue, Project, Walltime).
+ * - Resource recommendations based on historical usage.
+ * 
+ * Features:
+ * - Fetches historical data and subscribes to live updates via SSE.
+ * - interactive time-series charts with zoom capability.
+ */
 import React, { useState, useEffect, useRef } from 'react';
 import TimeSeriesChart from './components/TimeSeriesChart';
 import DataTable from './components/DataTable';
@@ -6,6 +20,7 @@ import { useTheme } from './hooks/useTheme';
 import { fetchJob, fetchJobTimeseries, openJobStream } from './api';
 
 // keep only keys that actually have values
+/** Removes keys with undefined or null values from an object. */
 const pruneUndefined = (obj) =>
   Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null));
 
@@ -21,7 +36,7 @@ const parseMemToBytes = (s) => {
   return num; // "b" or plain number
 };
 
-/** Format bytes to a human-readable string */
+/** Format bytes to a human-readable string (B, KB, MB, GB, TB) */
 const formatBytes = (bytes) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '—';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -35,6 +50,7 @@ const formatBytes = (bytes) => {
 };
 
 // Round bytes up to the next "whole" unit (GB, then MB, then KB, then bytes)
+/** Rounds a byte count up to the nearest whole GB, MB, or KB. */
 const roundBytesUp = (bytes) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return null;
 
@@ -57,6 +73,7 @@ const roundBytesUp = (bytes) => {
   return Math.ceil(bytes);
 };
 
+/** Normalizes a CPU list input (array or string) into an array of numbers. */
 const normalizeCpuList = (val) => {
   if (Array.isArray(val)) return val;
   if (typeof val === 'string') {
@@ -72,7 +89,7 @@ const normalizeCpuList = (val) => {
   return [];
 };
 
-/** Ensure we always store/display epoch seconds (number) */
+/** Ensure we always store/display epoch seconds (number). Handles ms/sec detection. */
 const toEpochSeconds = (t) => {
   // numbers
   if (typeof t === 'number' && Number.isFinite(t)) {
@@ -100,7 +117,10 @@ const toEpochSeconds = (t) => {
   return null;
 };
 
-/** Build one table row out of either an event (job_start / job_end) or a metric sample */
+/** 
+ * Build one table row out of either an event (job_start / job_end) or a metric sample.
+ * Merges metadata from fallback sources if missing in the row.
+ */
 const normalizeRowForTable = (row, allowedCpus, bookedBytes, fallbackMeta = {}) => {
   const tSec = toEpochSeconds(row.t);
 
@@ -256,7 +276,7 @@ function ChartPanel({ data, metrics, averageLabel, timeRange, onTimeRangeSelect,
   );
 }
 
-/** Tiny gauge component for the summary section */
+/** Tiny gauge component for the summary section. Shows a percentage ring. */
 function Gauge({ title, value }) {
   return (
     <div className="flex flex-col items-center">
