@@ -7,6 +7,17 @@ import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
  * - Sets explicit SVG width/height (no CSS scaling)
  * - vectorEffect="non-scaling-stroke" keeps lines/axes bold/consistent
  */
+/**
+ * TimeSeriesChart Component
+ * 
+ * A responsive, interactive SVG line chart for time-series data.
+ * Features:
+ * - Supports multiple metrics with custom colors and fill gradients.
+ * - Interactive tooltip on hover.
+ * - Zoom/Brush functionality to select time ranges.
+ * - Responsive sizing using ResizeObserver.
+ * - "Stock-style" aesthetics with gridlines and axes.
+ */
 export default function TimeSeriesChart({
   data,
   metrics,
@@ -108,6 +119,7 @@ export default function TimeSeriesChart({
   });
 
   // ====== Helpers ======
+  /** Formats bytes to human-readable string (B, KB, MB...). */
   const formatBytes = (bytes) => {
     if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
     const k = 1024;
@@ -116,6 +128,7 @@ export default function TimeSeriesChart({
     return `${(bytes / Math.pow(k, i)).toFixed(2)} ${sizes[i]}`;
   };
 
+  /** Formats a value based on the metric's unit (% or bytes). */
   const formatValue = (value, metric) => {
     if (!Number.isFinite(value)) return '—';
     if (metric.unit === '%') return `${value.toFixed(1)}%`;
@@ -126,6 +139,7 @@ export default function TimeSeriesChart({
   const formatTimeLabel = (tSec) =>
     new Date(tSec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+  /** Generates an SVG path string for a smooth curve (Catmull-Rom or similar). */
   const buildSmoothPath = (pts) => {
     if (pts.length === 0) return '';
     if (pts.length === 1) return `M ${pts[0][0]} ${pts[0][1]}`;
@@ -316,9 +330,8 @@ export default function TimeSeriesChart({
           <g key={metric.key} className={metric.color}>
             {points.length > 1 && (
               <path
-                d={`${path} L ${points[points.length - 1][0]} ${height - margin.bottom} L ${
-                  points[0][0]
-                } ${height - margin.bottom} Z`}
+                d={`${path} L ${points[points.length - 1][0]} ${height - margin.bottom} L ${points[0][0]
+                  } ${height - margin.bottom} Z`}
                 fill={`url(#area-${metric.key})`}
               />
             )}
