@@ -139,17 +139,27 @@ project-root/
 │   ├── app/
 │   ├── requirements.txt
 │   └── Dockerfile
-├── frontend/             # React frontend (Create React App)
-│   ├── src/
-│   │   ├── api.js        # → API helper for backend calls
-│   │   └── DashboardHome.jsx  # → Updated with Submit Job button
-│   ├── public/
+├── frontend/             # React frontend (See frontend/README.md for details)
+│   ├── src/              # Source code (Components, Pages, Hooks)
+│   ├── cypress/          # E2E Tests
 │   ├── package.json
-│   ├── nginx.conf
-│   └── Dockerfile
+│   └── README.md         # Comprehensive frontend documentation
 ├── init.sql              # Optional DB init script (runs on first boot)
 └── docker-compose.yml
 ```
+
+---
+
+## 💻 Frontend Overview
+
+The frontend is a **React** application styled with **Tailwind CSS** and secured by **Clerk**.
+
+- **Documentation:** See [`frontend/README.md`](frontend/README.md) for a detailed guide on components, testing, and setup.
+- **Key Features:**
+    - Real-time dashboard with SVG charts.
+    - Job submission and monitoring.
+    - User profile management.
+- **Testing:** Includes Unit (Jest) and E2E (Cypress) test suites.
 
 ---
 
