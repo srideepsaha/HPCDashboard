@@ -3,10 +3,17 @@ import { useSignUp, useClerk, useAuth } from '@clerk/clerk-react';
 // keep if you want to ping your backend after signup
 // import { postSignup } from './authApi';
 
+/**
+ * Validates the username format (3-20 chars, alphanumeric + underscore).
+ */
 function validateUsername(value) {
   return /^[a-zA-Z0-9_]{3,20}$/.test(value);
 }
 
+/**
+ * Calculates a simple password strength score.
+ * Returns 'strong', 'okay', or 'weak' based on length and character variety.
+ */
 function getPasswordStrength(value) {
   let score = 0;
   if (value.length >= 8) score += 1;
@@ -18,6 +25,16 @@ function getPasswordStrength(value) {
   return 'weak';
 }
 
+/**
+ * SignUp Component
+ * 
+ * Handles new user registration.
+ * Features:
+ * - Registration form (Name, Username, Email, Password).
+ * - Password strength indicator.
+ * - Email verification flow (code entry).
+ * - Redirects to dashboard upon successful registration.
+ */
 export default function SignUp() {
   const { isLoaded, signUp } = useSignUp();
   const { setActive, signOut } = useClerk();
@@ -51,6 +68,10 @@ export default function SignUp() {
     }
   }, [isSignedIn]);
 
+  /**
+   * Validates all sign-up form fields.
+   * Populates the `errors` object if validation fails.
+   */
   const validate = () => {
     const newErrors = {};
     if (!firstName.trim()) newErrors.firstName = 'First name is required';
@@ -75,6 +96,10 @@ export default function SignUp() {
   };
 
   // Create the user and send the email verification code
+  /**
+   * Handles the initial sign-up submission.
+   * Creates the user account and triggers the email verification flow.
+   */
   const onSubmit = async (e) => {
     e.preventDefault();
     setServerMessage(null);
@@ -124,6 +149,10 @@ export default function SignUp() {
   };
 
   // Finish verification and activate the session
+  /**
+   * Verifies the email address using the code provided by the user.
+   * Activates the session upon successful verification.
+   */
   const onVerifyEmail = async (e) => {
     e.preventDefault();
     setVerifyErr(''); setVerifyMsg('');
