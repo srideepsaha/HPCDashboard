@@ -64,7 +64,7 @@ export default function Documentation() {
                 <div>
                   <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Choose Your Method</h3>
                   <p className="text-gray-600 dark:text-gray-400 mt-1">
-                    Either upload a JSON/NDJSON log file or manually enter job data through the form.
+                    Either upload a JSON/NDJSON log file.
                   </p>
                 </div>
               </div>
