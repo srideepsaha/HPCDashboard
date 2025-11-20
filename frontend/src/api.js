@@ -47,13 +47,13 @@ async function fetchWithAuth(url, options = {}) {
 /** Open overview SSE stream that emits "cards" when jobs appear/update. */
 export function openJobsOverviewStream({ onOpen, onMessage, onError } = {}) {
   const url = `${API_BASE}/jobs/stream`;
-  return openSSE(url, { onOpen, onMessage, onError });
+  return openSSE(url, { onOpen, onMessage, onError, heartbeatTimeoutMs: 300000});
 }
 
 /** Open per-job SSE stream that emits raw rows for a given job_id. */
 export function openJobStream(jobId, { onOpen, onMessage, onError } = {}) {
   const url = `${API_BASE}/jobs/${encodeURIComponent(jobId)}/stream`;
-  return openSSE(url, { onOpen, onMessage, onError });
+  return openSSE(url, { onOpen, onMessage, onError, heartbeatTimeoutMs: 0 });
 }
 
 /* ---------------- JSON upload/ingest helpers ---------------- */

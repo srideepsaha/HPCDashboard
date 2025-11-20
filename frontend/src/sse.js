@@ -19,14 +19,22 @@ async function bearerHeader() {
   }
 }
 
-export function openSSE(url, { onOpen, onMessage, onError } = {}) {
+export function openSSE(
+  url,
+  {
+    onOpen,
+    onMessage,
+    onError,
+    heartbeatTimeoutMs = 300000, // ms; 0 or null = disable heartbeat
+  } = {},
+) {
+
   let aborted = false;
   let reader = null;
   let ctrl = null;
   let reconnectTimer = null;
   let lastEventId = null;
 
-  const HEARTBEAT_TIMEOUT_MS = 30000; // if nothing arrives for a minute, reconnect
   let heartbeatTimer = null;
 
   const clearTimers = () => {
@@ -41,12 +49,14 @@ export function openSSE(url, { onOpen, onMessage, onError } = {}) {
   };
 
   const scheduleHeartbeat = () => {
-    if (HEARTBEAT_TIMEOUT_MS <= 0) return;
+    // if heartbeatTimeoutMs <= 0 or falsy, heartbeat is disabled
+    if (!heartbeatTimeoutMs || heartbeatTimeoutMs <= 0) return;
+
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
     heartbeatTimer = setTimeout(() => {
       // stale connection: force reconnect
       safelyAbort();
-    }, HEARTBEAT_TIMEOUT_MS);
+    }, heartbeatTimeoutMs);
   };
 
   const safelyAbort = () => {
