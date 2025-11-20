@@ -444,6 +444,275 @@ export default function Documentation() {
             </div>
           </section>
 
+          {/* Backend API */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Backend API Reference</h2>
+            <p className="text-gray-700 dark:text-gray-300 mb-6">
+              The HPC Resource Dashboard backend provides a RESTful API for job data ingestion, retrieval, and management.
+            </p>
+
+            {/* Base URL */}
+            <div className="bg-gray-50 dark:bg-gray-700/40 rounded-lg p-4 mb-6">
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">Base URL</h3>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">Development:</p>
+              <code className="block bg-gray-200 dark:bg-gray-600 px-3 py-2 rounded font-mono text-sm">http://localhost:5001/</code>
+            </div>
+
+            {/* Authentication */}
+            <div className="mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+                Authentication
+              </h3>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                  <h4 className="font-medium text-blue-900 dark:text-blue-200 mb-2">Scheme</h4>
+                  <p className="text-sm text-blue-800 dark:text-blue-300">HTTP Bearer (JWT) via Clerk</p>
+                  <div className="mt-2 bg-gray-900 dark:bg-black rounded p-2 font-mono text-xs text-gray-100">
+                    <code>Authorization: Bearer &lt;JWT&gt;</code>
+                  </div>
+                </div>
+                
+                <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                  <h4 className="font-medium text-green-900 dark:text-green-200 mb-2">Testing Tip</h4>
+                  <p className="text-xs text-green-800 dark:text-green-300">Get a token in the browser console:</p>
+                  <div className="mt-2 bg-gray-900 dark:bg-black rounded p-2 font-mono text-xs text-gray-100 overflow-x-auto">
+                    <code>await window.Clerk.session.getToken(&#123; template: "Authentication" &#125;)</code>
+                  </div>
+                </div>
+              </div>
+
+              {/* Access Control */}
+              <div className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-4">
+                <h4 className="font-semibold text-purple-900 dark:text-purple-200 mb-3">Access Control</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <p className="font-medium text-purple-800 dark:text-purple-300 mb-1">👤 User Role:</p>
+                    <ul className="space-y-1 text-purple-700 dark:text-purple-400">
+                      <li>• View only their own jobs</li>
+                      <li>• Ingest only their own data</li>
+                      <li>• Delete only their own jobs</li>
+                    </ul>
+                  </div>
+                  <div>
+                    <p className="font-medium text-pink-800 dark:text-pink-300 mb-1">👑 Admin Role:</p>
+                    <ul className="space-y-1 text-pink-700 dark:text-pink-400">
+                      <li>• View all jobs from all users</li>
+                      <li>• Ingest data for any user</li>
+                      <li>• Delete any job</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Data Flow */}
+            <div className="mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                <svg className="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                </svg>
+                Data Flow
+              </h3>
+              <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg p-4">
+                <p className="text-indigo-800 dark:text-indigo-300 text-sm mb-3">
+                  Clients insert JSON/NDJSON into <code className="bg-indigo-100 dark:bg-indigo-800 px-1.5 py-0.5 rounded font-mono text-xs">job_insert_buffer</code>. 
+                  A database trigger automatically normalizes data into internal tables and views (e.g., 
+                  <code className="bg-indigo-100 dark:bg-indigo-800 px-1.5 py-0.5 rounded font-mono text-xs">vw_job_overview</code>, 
+                  <code className="bg-indigo-100 dark:bg-indigo-800 px-1.5 py-0.5 rounded font-mono text-xs">vw_job_detail</code>).
+                </p>
+                <p className="text-xs text-indigo-700 dark:text-indigo-400 font-medium">
+                  ⚠️ Do not query the buffer directly - always use the provided views.
+                </p>
+              </div>
+            </div>
+
+            {/* Key Endpoints */}
+            <div className="mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Key API Endpoints</h3>
+              
+              {/* Ingestion Endpoints */}
+              <div className="mb-5">
+                <h4 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                  Data Ingestion
+                </h4>
+                
+                <div className="space-y-3">
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">POST</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/ingest/buffer/upload</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[60px]">Upload a file containing NDJSON or JSON array</p>
+                  </div>
+                  
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">POST</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/ingest/buffer/bulk</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[60px]">Send NDJSON or JSON array in request body</p>
+                  </div>
+                  
+                  <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3 ml-[60px]">
+                    <p className="text-xs text-amber-800 dark:text-amber-300">
+                      <strong>Note:</strong> Each job must first have a <code className="bg-amber-100 dark:bg-amber-800 px-1 py-0.5 rounded font-mono">job_start</code> record 
+                      before psutil records can be ingested. Otherwise, a 400 error will be returned.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Job Retrieval */}
+              <div className="mb-5">
+                <h4 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                  Job Retrieval
+                </h4>
+                
+                <div className="space-y-3">
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[48px] mb-2">List jobs with filtering and pagination</p>
+                    <details className="ml-[48px] text-xs">
+                      <summary className="cursor-pointer text-blue-600 dark:text-blue-400 font-medium">Query Parameters</summary>
+                      <div className="mt-2 bg-gray-50 dark:bg-gray-700/40 rounded p-2 space-y-1">
+                        <p><code className="bg-gray-200 dark:bg-gray-600 px-1.5 py-0.5 rounded">project</code> - Filter by project</p>
+                        <p><code className="bg-gray-200 dark:bg-gray-600 px-1.5 py-0.5 rounded">queue</code> - Filter by queue</p>
+                        <p><code className="bg-gray-200 dark:bg-gray-600 px-1.5 py-0.5 rounded">status</code> - active | completed | incomplete | deleted</p>
+                        <p><code className="bg-gray-200 dark:bg-gray-600 px-1.5 py-0.5 rounded">sort_by</code> - job_id | project | avg_cpu | booked_mem_gb | job_status</p>
+                        <p><code className="bg-gray-200 dark:bg-gray-600 px-1.5 py-0.5 rounded">sort_dir</code> - asc | desc</p>
+                        <p><code className="bg-gray-200 dark:bg-gray-600 px-1.5 py-0.5 rounded">page</code> - Page number (default: 1)</p>
+                        <p><code className="bg-gray-200 dark:bg-gray-600 px-1.5 py-0.5 rounded">page_size</code> - Items per page (default: 20, max: 200)</p>
+                      </div>
+                    </details>
+                  </div>
+                  
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs/&#123;job_id&#125;</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[48px]">Get detailed job summary (requests vs usage)</p>
+                  </div>
+                  
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs/&#123;job_id&#125;/timeseries</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[48px]">Get time-series data for charts (CPU, memory, processes)</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Real-time Streaming */}
+              <div className="mb-5">
+                <h4 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                  Real-time Streaming
+                </h4>
+                
+                <div className="space-y-3">
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs/stream</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[48px]">Server-Sent Events stream for job overview updates</p>
+                  </div>
+                  
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs/&#123;job_id&#125;/stream</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[48px]">Per-job live feed for real-time monitoring</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Job Management */}
+              <div>
+                <h4 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-red-500"></span>
+                  Job Management
+                </h4>
+                
+                <div className="space-y-3">
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">DELETE</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs/&#123;job_id&#125;</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[68px]">Delete a job and all its logs</p>
+                  </div>
+                  
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/whoami</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[48px]">Returns decoded JWT claims and user information</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Response Examples */}
+            <div className="mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3">Common Response Codes</h3>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="border border-green-300 dark:border-green-700 rounded-lg p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300 px-2 py-0.5 rounded font-mono text-xs font-bold">200</span>
+                    <span className="font-medium text-green-900 dark:text-green-200">Success</span>
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-400">Request completed successfully</p>
+                </div>
+                
+                <div className="border border-red-300 dark:border-red-700 rounded-lg p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 px-2 py-0.5 rounded font-mono text-xs font-bold">400</span>
+                    <span className="font-medium text-red-900 dark:text-red-200">Bad Request</span>
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-400">Invalid data or missing job_start record</p>
+                </div>
+                
+                <div className="border border-orange-300 dark:border-orange-700 rounded-lg p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300 px-2 py-0.5 rounded font-mono text-xs font-bold">403</span>
+                    <span className="font-medium text-orange-900 dark:text-orange-200">Forbidden</span>
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-400">Non-admin trying to access/modify others' data</p>
+                </div>
+                
+                <div className="border border-yellow-300 dark:border-yellow-700 rounded-lg p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="bg-yellow-100 dark:bg-yellow-900/40 text-yellow-800 dark:text-yellow-300 px-2 py-0.5 rounded font-mono text-xs font-bold">404</span>
+                    <span className="font-medium text-yellow-900 dark:text-yellow-200">Not Found</span>
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-400">Job doesn't exist or not authorized to view</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg p-4">
+              <p className="text-sm text-indigo-800 dark:text-indigo-300">
+                <strong>💡 Pro Tip:</strong> For interactive API testing, use the built-in Swagger UI documentation available at 
+                <code className="bg-indigo-100 dark:bg-indigo-800 px-1.5 py-0.5 rounded font-mono text-xs ml-1">/docs</code> endpoint when running the development server.
+              </p>
+            </div>
+          </section>
+
           {/* Database Operations */}
           <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
             <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Database Operations Guide</h2>
