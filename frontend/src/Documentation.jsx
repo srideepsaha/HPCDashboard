@@ -64,7 +64,7 @@ export default function Documentation() {
                 <div>
                   <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Choose Your Method</h3>
                   <p className="text-gray-600 dark:text-gray-400 mt-1">
-                    Either upload a JSON/NDJSON log file.
+                    Upload a JSON/NDJSON log file.
                   </p>
                 </div>
               </div>
@@ -441,6 +441,182 @@ export default function Documentation() {
                   <span><strong>Compare multiple jobs</strong> to establish performance baselines and identify anomalies</span>
                 </li>
               </ul>
+            </div>
+          </section>
+
+          {/* Database Operations */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Database Operations Guide</h2>
+            <p className="text-gray-700 dark:text-gray-300 mb-6">
+              Essential commands and workflows for running, maintaining, backing up, and resetting the PostgreSQL database used by the HPC Resource Dashboard system.
+            </p>
+
+            {/* Database Configuration Info */}
+            <div className="bg-gray-50 dark:bg-gray-700/40 rounded-lg p-4 mb-6">
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">Configuration Details</h3>
+              <ul className="space-y-1 text-sm text-gray-600 dark:text-gray-400">
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-gray-800 dark:text-gray-200">Docker service:</span>
+                  <code className="bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">my_postgres</code>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-gray-800 dark:text-gray-200">Database name:</span>
+                  <code className="bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">hpcrmdb</code>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="font-mono text-gray-800 dark:text-gray-200">DB user:</span>
+                  <code className="bg-gray-200 dark:bg-gray-600 px-2 py-0.5 rounded">postgres_agent</code>
+                </li>
+              </ul>
+            </div>
+
+            {/* Reset Database */}
+            <div className="mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                1. Reset Database
+              </h3>
+              <p className="text-gray-700 dark:text-gray-300 mb-3">
+                Use this when you want a completely clean database, including removing all stored data and volumes.
+              </p>
+              <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-3">
+                <p className="text-sm text-red-800 dark:text-red-300 font-semibold mb-2">⚠️ Warning</p>
+                <p className="text-sm text-red-700 dark:text-red-400 mb-3">
+                  This will erase all stored data permanently.
+                </p>
+                <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-sm text-gray-100 overflow-x-auto">
+                  <code>docker compose down --volumes</code>
+                </div>
+              </div>
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                After resetting, recreate the container by starting the server normally. A fresh copy of the database will be created for you.
+              </p>
+            </div>
+
+            {/* Backup & Restore */}
+            <div className="mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                </svg>
+                2. Backup & Restore
+              </h3>
+              
+              {/* Create Backup */}
+              <div className="mb-4">
+                <h4 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">Create a Backup (SQL Dump)</h4>
+                <p className="text-gray-700 dark:text-gray-300 mb-3 text-sm">
+                  Exports the full database to a file where you can copy to another computer:
+                </p>
+                <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-sm text-gray-100 overflow-x-auto mb-2">
+                  <code>docker exec -t my_postgres pg_dump -U postgres_agent -d hpcrmdb &gt; backup.sql</code>
+                </div>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  The file <code className="bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded font-mono text-xs">backup.sql</code> will appear on your host machine.
+                </p>
+              </div>
+
+              {/* Restore Backup */}
+              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                <h4 className="text-lg font-medium text-blue-900 dark:text-blue-200 mb-2">Restore from Backup</h4>
+                <p className="text-blue-800 dark:text-blue-300 mb-3 text-sm">
+                  Load a previously saved SQL dump:
+                </p>
+                <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-sm text-gray-100 overflow-x-auto mb-3">
+                  <code>docker exec -i my_postgres psql -U postgres_agent -d hpcrmdb &lt; backup.sql</code>
+                </div>
+                <p className="text-sm text-blue-800 dark:text-blue-300 font-medium mb-2">Use this when:</p>
+                <ul className="space-y-1 text-sm text-blue-700 dark:text-blue-400">
+                  <li className="flex items-start gap-2">
+                    <span>•</span>
+                    <span>Migrating to a new machine</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span>•</span>
+                    <span>Recovering from errors</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            {/* Accessing Database */}
+            <div className="mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                3. Accessing the Database (psql Shell)
+              </h3>
+              <p className="text-gray-700 dark:text-gray-300 mb-3">
+                To manually run SQL queries, connect to the database using:
+              </p>
+              <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-sm text-gray-100 overflow-x-auto mb-4">
+                <code>docker exec -it my_postgres psql -U postgres_agent -d hpcrmdb</code>
+              </div>
+              
+              <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                <h4 className="text-sm font-semibold text-green-900 dark:text-green-200 mb-3">Example Commands Inside psql:</h4>
+                <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-xs text-gray-100 overflow-x-auto">
+                  <code className="block">SELECT COUNT(*) FROM hpc_job;</code>
+                  <code className="block">SELECT * FROM hpc_job LIMIT 5;</code>
+                  <code className="block">SELECT * FROM hpc_psutil_log LIMIT 5;</code>
+                  <code className="block">SELECT * FROM hpc_log_cpu LIMIT 5;</code>
+                  <code className="block mt-2">\dt    -- list all tables</code>
+                  <code className="block">\dv    -- list all views</code>
+                  <code className="block mt-2">exit   -- exit psql</code>
+                </div>
+              </div>
+            </div>
+
+            {/* Maintenance Functions */}
+            <div>
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
+                <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                4. Maintenance Functions
+              </h3>
+              <p className="text-gray-700 dark:text-gray-300 mb-3">
+                The system includes utility functions to simplify maintenance.
+              </p>
+              
+              <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-4">
+                <h4 className="text-lg font-medium text-purple-900 dark:text-purple-200 mb-2">Delete All Jobs and Logs</h4>
+                <p className="text-purple-800 dark:text-purple-300 mb-3 text-sm">
+                  Inside the psql shell, run:
+                </p>
+                <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-sm text-gray-100 overflow-x-auto mb-3">
+                  <code>SELECT delete_all_jobs();</code>
+                </div>
+                <p className="text-sm text-purple-800 dark:text-purple-300 font-medium mb-2">This will:</p>
+                <ul className="space-y-1 text-sm text-purple-700 dark:text-purple-400">
+                  <li className="flex items-start gap-2">
+                    <span>•</span>
+                    <span>Delete all rows from <code className="bg-purple-100 dark:bg-purple-800 px-1.5 py-0.5 rounded font-mono text-xs">hpc_log_cpu</code></span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span>•</span>
+                    <span>Delete all rows from <code className="bg-purple-100 dark:bg-purple-800 px-1.5 py-0.5 rounded font-mono text-xs">hpc_psutil_log</code></span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span>•</span>
+                    <span>Delete all rows from <code className="bg-purple-100 dark:bg-purple-800 px-1.5 py-0.5 rounded font-mono text-xs">hpc_job</code></span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span>•</span>
+                    <span>In the correct order to maintain referential integrity</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-6 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
+              <p className="text-sm text-amber-800 dark:text-amber-300">
+                <strong>📝 Note:</strong> All database commands require the server to be up and running (except for the reset command).
+              </p>
             </div>
           </section>
 
