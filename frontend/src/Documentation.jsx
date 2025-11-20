@@ -490,7 +490,7 @@ export default function Documentation() {
                 <h4 className="font-semibold text-purple-900 dark:text-purple-200 mb-3">Access Control</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                   <div>
-                    <p className="font-medium text-purple-800 dark:text-purple-300 mb-1">👤 User Role:</p>
+                    <p className="font-medium text-purple-800 dark:text-purple-300 mb-1">User Role:</p>
                     <ul className="space-y-1 text-purple-700 dark:text-purple-400">
                       <li>• View only their own jobs</li>
                       <li>• Ingest only their own data</li>
@@ -498,7 +498,7 @@ export default function Documentation() {
                     </ul>
                   </div>
                   <div>
-                    <p className="font-medium text-pink-800 dark:text-pink-300 mb-1">👑 Admin Role:</p>
+                    <p className="font-medium text-pink-800 dark:text-pink-300 mb-1">Admin Role:</p>
                     <ul className="space-y-1 text-pink-700 dark:text-pink-400">
                       <li>• View all jobs from all users</li>
                       <li>• Ingest data for any user</li>
@@ -707,7 +707,7 @@ export default function Documentation() {
 
             <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg p-4">
               <p className="text-sm text-indigo-800 dark:text-indigo-300">
-                <strong>💡 Pro Tip:</strong> For interactive API testing, use the built-in Swagger UI documentation available at 
+                <strong>Pro Tip:</strong> For interactive API testing, use the built-in Swagger UI documentation available at 
                 <code className="bg-indigo-100 dark:bg-indigo-800 px-1.5 py-0.5 rounded font-mono text-xs ml-1">/docs</code> endpoint when running the development server.
               </p>
             </div>
@@ -884,7 +884,7 @@ export default function Documentation() {
 
             <div className="mt-6 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
               <p className="text-sm text-amber-800 dark:text-amber-300">
-                <strong>📝 Note:</strong> All database commands require the server to be up and running (except for the reset command).
+                <strong>Note:</strong> All database commands require the server to be up and running (except for the reset command).
               </p>
             </div>
           </section>
