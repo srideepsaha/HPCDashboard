@@ -111,7 +111,7 @@ export default function Documentation() {
                 </li>
               </ul>
               <div className="pt-3 border-t border-blue-200 dark:border-blue-800">
-                <p className="text-sm text-blue-800 dark:text-blue-300 font-medium mb-2">⚠️ Important Note:</p>
+                <p className="text-sm text-blue-800 dark:text-blue-300 font-medium mb-2">Important Note:</p>
                 <p className="text-sm text-blue-700 dark:text-blue-400">
                   Event markers (lines with <code className="bg-blue-100 dark:bg-blue-800 px-1.5 py-0.5 rounded font-mono">"event"</code> field like 
                   <code className="bg-blue-100 dark:bg-blue-800 px-1.5 py-0.5 rounded font-mono">job_start</code> or 
@@ -791,10 +791,12 @@ export default function Documentation() {
               <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
                 <h4 className="text-lg font-medium text-blue-900 dark:text-blue-200 mb-2">Restore from Backup</h4>
                 <p className="text-blue-800 dark:text-blue-300 mb-3 text-sm">
-                  Load a previously saved SQL dump:
+                  Load a previously saved SQL dump (requires dropping and recreating the database):
                 </p>
-                <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-sm text-gray-100 overflow-x-auto mb-3">
-                  <code>docker exec -i my_postgres psql -U postgres_agent -d hpcrmdb &lt; backup.sql</code>
+                <div className="bg-gray-900 dark:bg-black rounded-md p-3 font-mono text-xs text-gray-100 overflow-x-auto mb-3 space-y-1">
+                  <code className="block">docker exec -it my_postgres psql -U postgres_agent -d postgres -c "DROP DATABASE hpcrmdb;"</code>
+                  <code className="block">docker exec -it my_postgres psql -U postgres_agent -d postgres -c "CREATE DATABASE hpcrmdb OWNER postgres_agent;"</code>
+                  <code className="block">docker exec -i my_postgres psql -U postgres_agent -d hpcrmdb &lt; backup.sql</code>
                 </div>
                 <p className="text-sm text-blue-800 dark:text-blue-300 font-medium mb-2">Use this when:</p>
                 <ul className="space-y-1 text-sm text-blue-700 dark:text-blue-400">
