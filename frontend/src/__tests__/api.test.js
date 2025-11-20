@@ -42,7 +42,14 @@ describe('api helpers', () => {
 
     const stream = openJobsOverviewStream(handlers);
 
-    expect(openSSE).toHaveBeenCalledWith(`${API_BASE}/jobs/stream`, handlers);
+    expect(openSSE).toHaveBeenCalledWith(
+      `${API_BASE}/jobs/stream`,
+      expect.objectContaining({
+        onMessage: handlers.onMessage,
+        heartbeatTimeoutMs: 300000,
+      }),
+    );
+
     expect(stream).toEqual(expect.objectContaining({ close: expect.any(Function) }));
   });
 
@@ -51,8 +58,14 @@ describe('api helpers', () => {
     openSSE.mockReturnValue({ close: jest.fn() });
 
     openJobStream('job/abc', handlers);
-
-    expect(openSSE).toHaveBeenCalledWith(`${API_BASE}/jobs/job%2Fabc/stream`, handlers);
+    
+    expect(openSSE).toHaveBeenCalledWith(
+      `${API_BASE}/jobs/job%2Fabc/stream`,
+      expect.objectContaining({
+        onOpen: handlers.onOpen,
+        heartbeatTimeoutMs: 0,
+      }),
+    );
   });
 
   it('uploads NDJSON files with auth header', async () => {
