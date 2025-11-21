@@ -646,13 +646,18 @@ export default function JobDetails() {
   const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
 
-  // raw factors from the formula (can now exceed 1.0, no cap)
-  const rawCpuFactor = Math.max(0, (maxCpu + 10) / 100);
-  const rawMemFactor = Math.max(0, (maxMem + 10) / 100);
+  // Was the job a failure? (non-zero exit)
+  const isFailure = !!lastEnd && typeof exitStatus === 'number' && exitStatus !== 0;
 
-  // keep full factors for text / logic
-  const cpuFactor = rawCpuFactor;
-  const memFactor = rawMemFactor;
+  // base factors from the formula
+  let cpuFactor = Math.max(0, (maxCpu + 10) / 100);
+  let memFactor = Math.max(0, (maxMem + 10) / 100);
+
+  // If the job failed, don't suggest lower resources
+  if (isFailure) {
+    cpuFactor = Math.max(cpuFactor, 1.5);
+    memFactor = Math.max(memFactor, 1.5);
+  }
 
   // CPU: round *up* to the next whole core, at least 1
   const recommendedCpuCount = bookedCpuCount
