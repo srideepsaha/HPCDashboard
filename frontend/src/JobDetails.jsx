@@ -117,6 +117,67 @@ const toEpochSeconds = (t) => {
   return null;
 };
 
+/** Human-readable explanation for PBS/NCI-style exit status codes */
+const interpretExitStatus = (exitStatus, exitReason) => {
+  if (exitStatus == null) return null;
+
+  // Success – no failure explanation needed
+  if (exitStatus === 0) return 'The job completed successfully.';
+
+  if (exitStatus < 0) {
+    switch (exitStatus) {
+      case -9:
+        return 'The job was killed with SIGKILL (signal 9). This often indicates out-of-memory or a forceful termination by the system.';
+      case -15:
+        return 'The job was terminated with SIGTERM (signal 15). On Gadi this usually means the walltime limit was exceeded or the job was manually cancelled.';
+      case -29:
+        return 'The job failed because it exceeded its walltime limit.';
+      default:
+        return `The job failed with scheduler-specific exit code ${exitStatus}. Check the PBS job output file for more details.`;
+    }
+  }
+
+  let baseExplanation = '';
+
+  // Signals (>=128): decode with modulo 128
+  if (exitStatus >= 128) {
+    const sig = exitStatus % 128;
+
+    if (exitStatus === 137 || exitStatus === 265) {
+      baseExplanation =
+        'The job was killed with SIGKILL (signal 9). This often indicates the job exceeded its memory limit (out-of-memory) or was forcefully terminated by the system.';
+    } else if (exitStatus === 143 || exitStatus === 271) {
+      baseExplanation =
+        'The job was killed with SIGTERM (signal 15). On Gadi this usually means the walltime limit was exceeded or the job was manually cancelled.';
+    } else if (sig === 9) {
+      baseExplanation =
+        'The job was killed with SIGKILL (signal 9), typically due to out-of-memory or an administrator/system kill.';
+    } else if (sig === 15) {
+      baseExplanation =
+        'The job received SIGTERM (signal 15), usually indicating walltime exceeded or a graceful termination request.';
+    } else {
+      baseExplanation =
+        `The job was terminated by signal ${sig} (exit status ${exitStatus}).`;
+    }
+  } else {
+    // 1–127: application exit codes
+    if (exitStatus === 1) {
+      baseExplanation =
+        'The job exited with code 1 (general error). Check your application logs or stderr for details.';
+    } else if (exitStatus === 126) {
+      baseExplanation =
+        'Exit code 126: command invoked cannot execute (permissions or binary issue).';
+    } else if (exitStatus === 127) {
+      baseExplanation =
+        'Exit code 127: command not found (check module loads and executable paths).';
+    } else {
+      baseExplanation =
+        `The job exited with application exit code ${exitStatus}. Check your PBS job output file for more details.`;
+    }
+  }
+  return baseExplanation;
+};
+
 /** 
  * Build one table row out of either an event (job_start / job_end) or a metric sample.
  * Merges metadata from fallback sources if missing in the row.
@@ -621,6 +682,10 @@ export default function JobDetails() {
   const exitStatus = (lastEnd && typeof lastEnd.exit_status === 'number') ? lastEnd.exit_status : null;
   const exitReason = lastEnd?.exit_reason || null;
   const isSuccess = lastEnd ? (exitStatus === 0 || /success/i.test(String(exitReason))) : null;
+  // Explanation for why the job ended (for failed jobs, shown in recommendations)
+  const failureExplanation = !isSuccess
+    ? interpretExitStatus(exitStatus, exitReason)
+    : null;
 
   // Precomputed series + averages (live as rows append)
   const derivedSeries = timeSeriesData
@@ -777,6 +842,41 @@ export default function JobDetails() {
                   Auto-tuned from this run
                 </span>
               </div>
+
+              {/* Explain why the job failed, based on PBS/NCI exit status */}
+              {!isSuccess && failureExplanation && (
+                <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-600/60 dark:bg-amber-950/40 dark:text-amber-100">
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200">
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M12 9v4" />
+                        <path d="M12 17h.01" />
+                        <path d="M10.29 3.86 1.82 18a1 1 0 0 0 .86 1.5h18.64a1 1 0 0 0 .86-1.5L13.71 3.86a1 1 0 0 0-1.72 0z" />
+                      </svg>
+                    </div>
+
+                    <div>
+                      <div className="text-sm font-semibold mb-1">
+                        Why this job failed
+                      </div>
+
+                      {/* Larger explanation text (same size as the rest of Resource Recommendations) */}
+                      <p className="text-sm leading-relaxed">
+                        {failureExplanation}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
 
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
                 Based on this job&apos;s peak utilisation during this run, recommended future requests are computed as:&nbsp;
