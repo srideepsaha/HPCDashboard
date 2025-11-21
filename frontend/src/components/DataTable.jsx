@@ -22,15 +22,29 @@ const headers = [
   { key: 'booked_mem_bytes', label: 'Booked Memory (bytes)' },
 ];
 
+/**
+ * DataTable Component
+ * 
+ * Displays a responsive table of job events and metric samples.
+ * Features:
+ * - Configurable headers.
+ * - Custom cell formatting (timestamps, bytes, percentages).
+ * - Row highlighting based on event type (start/end).
+ */
 export default function DataTable({ rows }) {
   if (!rows || rows.length === 0) return null;
 
+  /** Formats a unix timestamp (seconds) to a locale string. */
   const formatTimestamp = (sec) => {
     const n = Number(sec);
     if (!Number.isFinite(n)) return '—';
     return new Date(n * 1000).toLocaleString();
   };
 
+  /**
+   * Renders the content of a table cell based on the column key.
+   * Handles special formatting for events, timestamps, bytes, and arrays.
+   */
   const formatCell = (key, value, row) => {
     if (key === 'event') {
       if (row.event === 'job_start') return (
@@ -75,6 +89,7 @@ export default function DataTable({ rows }) {
     return String(value);
   };
 
+  /** Returns a CSS class for the row based on the event type. */
   const rowClass = (row) => {
     if (row.event === 'job_start') return 'bg-green-50/60 dark:bg-green-900/10';
     if (row.event === 'job_end') return 'bg-blue-50/60 dark:bg-blue-900/10';

@@ -47,13 +47,13 @@ async function fetchWithAuth(url, options = {}) {
 /** Open overview SSE stream that emits "cards" when jobs appear/update. */
 export function openJobsOverviewStream({ onOpen, onMessage, onError } = {}) {
   const url = `${API_BASE}/jobs/stream`;
-  return openSSE(url, { onOpen, onMessage, onError });
+  return openSSE(url, { onOpen, onMessage, onError, heartbeatTimeoutMs: 300000});
 }
 
 /** Open per-job SSE stream that emits raw rows for a given job_id. */
 export function openJobStream(jobId, { onOpen, onMessage, onError } = {}) {
   const url = `${API_BASE}/jobs/${encodeURIComponent(jobId)}/stream`;
-  return openSSE(url, { onOpen, onMessage, onError });
+  return openSSE(url, { onOpen, onMessage, onError, heartbeatTimeoutMs: 0 });
 }
 
 /* ---------------- JSON upload/ingest helpers ---------------- */
@@ -182,7 +182,8 @@ export async function fetchUserNotifications({ limit = 10 } = {}) {
   if (limit) {
     qs.set("limit", String(Math.max(1, Math.min(limit, 50))));
   }
-  const url = `${API_BASE}/jobs/notifications${qs.size ? `?${qs.toString()}` : ''}`;
+  const query = qs.toString();
+  const url = `${API_BASE}/jobs/notifications${query ? `?${query}` : ''}`;
   const res = await fetchWithAuth(url);
   if (!res.ok) throw new Error(`/jobs/notifications failed: ${res.status}`);
   return res.json();

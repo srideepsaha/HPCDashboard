@@ -1,4 +1,18 @@
 // src/JobDetails.jsx
+
+/**
+ * JobDetails Component
+ * 
+ * Displays detailed information about a specific job, including:
+ * - Real-time resource usage charts (CPU & Memory).
+ * - A data table of job events and metric samples.
+ * - Job metadata (User, Queue, Project, Walltime).
+ * - Resource recommendations based on historical usage.
+ * 
+ * Features:
+ * - Fetches historical data and subscribes to live updates via SSE.
+ * - interactive time-series charts with zoom capability.
+ */
 import React, { useState, useEffect, useRef } from 'react';
 import TimeSeriesChart from './components/TimeSeriesChart';
 import DataTable from './components/DataTable';
@@ -6,6 +20,7 @@ import { useTheme } from './hooks/useTheme';
 import { fetchJob, fetchJobTimeseries, openJobStream } from './api';
 
 // keep only keys that actually have values
+/** Removes keys with undefined or null values from an object. */
 const pruneUndefined = (obj) =>
   Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null));
 
@@ -21,7 +36,7 @@ const parseMemToBytes = (s) => {
   return num; // "b" or plain number
 };
 
-/** Format bytes to a human-readable string */
+/** Format bytes to a human-readable string (B, KB, MB, GB, TB) */
 const formatBytes = (bytes) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '—';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -35,6 +50,7 @@ const formatBytes = (bytes) => {
 };
 
 // Round bytes up to the next "whole" unit (GB, then MB, then KB, then bytes)
+/** Rounds a byte count up to the nearest whole GB, MB, or KB. */
 const roundBytesUp = (bytes) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return null;
 
@@ -57,6 +73,7 @@ const roundBytesUp = (bytes) => {
   return Math.ceil(bytes);
 };
 
+/** Normalizes a CPU list input (array or string) into an array of numbers. */
 const normalizeCpuList = (val) => {
   if (Array.isArray(val)) return val;
   if (typeof val === 'string') {
@@ -72,7 +89,7 @@ const normalizeCpuList = (val) => {
   return [];
 };
 
-/** Ensure we always store/display epoch seconds (number) */
+/** Ensure we always store/display epoch seconds (number). Handles ms/sec detection. */
 const toEpochSeconds = (t) => {
   // numbers
   if (typeof t === 'number' && Number.isFinite(t)) {
@@ -100,7 +117,71 @@ const toEpochSeconds = (t) => {
   return null;
 };
 
-/** Build one table row out of either an event (job_start / job_end) or a metric sample */
+/** Human-readable explanation for PBS/NCI-style exit status codes */
+const interpretExitStatus = (exitStatus, exitReason) => {
+  if (exitStatus == null) return null;
+
+  // Success – no failure explanation needed
+  if (exitStatus === 0) return 'The job completed successfully.';
+
+  if (exitStatus < 0) {
+    switch (exitStatus) {
+      case -9:
+        return 'The job was killed with SIGKILL (signal 9). This often indicates out-of-memory or a forceful termination by the system.';
+      case -15:
+        return 'The job was terminated with SIGTERM (signal 15). On Gadi this usually means the walltime limit was exceeded or the job was manually cancelled.';
+      case -29:
+        return 'The job failed because it exceeded its walltime limit.';
+      default:
+        return `The job failed with scheduler-specific exit code ${exitStatus}. Check the PBS job output file for more details.`;
+    }
+  }
+
+  let baseExplanation = '';
+
+  // Signals (>=128): decode with modulo 128
+  if (exitStatus >= 128) {
+    const sig = exitStatus % 128;
+
+    if (exitStatus === 137 || exitStatus === 265) {
+      baseExplanation =
+        'The job was killed with SIGKILL (signal 9). This often indicates the job exceeded its memory limit (out-of-memory) or was forcefully terminated by the system.';
+    } else if (exitStatus === 143 || exitStatus === 271) {
+      baseExplanation =
+        'The job was killed with SIGTERM (signal 15). On Gadi this usually means the walltime limit was exceeded or the job was manually cancelled.';
+    } else if (sig === 9) {
+      baseExplanation =
+        'The job was killed with SIGKILL (signal 9), typically due to out-of-memory or an administrator/system kill.';
+    } else if (sig === 15) {
+      baseExplanation =
+        'The job received SIGTERM (signal 15), usually indicating walltime exceeded or a graceful termination request.';
+    } else {
+      baseExplanation =
+        `The job was terminated by signal ${sig} (exit status ${exitStatus}).`;
+    }
+  } else {
+    // 1–127: application exit codes
+    if (exitStatus === 1) {
+      baseExplanation =
+        'The job exited with code 1 (general error). Check your application logs or stderr for details.';
+    } else if (exitStatus === 126) {
+      baseExplanation =
+        'Exit code 126: command invoked cannot execute (permissions or binary issue).';
+    } else if (exitStatus === 127) {
+      baseExplanation =
+        'Exit code 127: command not found (check module loads and executable paths).';
+    } else {
+      baseExplanation =
+        `The job exited with application exit code ${exitStatus}. Check your PBS job output file for more details.`;
+    }
+  }
+  return baseExplanation;
+};
+
+/** 
+ * Build one table row out of either an event (job_start / job_end) or a metric sample.
+ * Merges metadata from fallback sources if missing in the row.
+ */
 const normalizeRowForTable = (row, allowedCpus, bookedBytes, fallbackMeta = {}) => {
   const tSec = toEpochSeconds(row.t);
 
@@ -256,7 +337,7 @@ function ChartPanel({ data, metrics, averageLabel, timeRange, onTimeRangeSelect,
   );
 }
 
-/** Tiny gauge component for the summary section */
+/** Tiny gauge component for the summary section. Shows a percentage ring. */
 function Gauge({ title, value }) {
   return (
     <div className="flex flex-col items-center">
@@ -280,16 +361,6 @@ function Gauge({ title, value }) {
           </span>
         </div>
       </div>
-      {(value < 70) && (
-        <div className="mt-2 text-center">
-          <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
-            {value < 40 ? 'Severe underutilization' : 'Moderate underutilization'}
-          </p>
-          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-            Consider requesting fewer resources next time
-          </p>
-        </div>
-      )}
     </div>
   );
 }
@@ -611,6 +682,10 @@ export default function JobDetails() {
   const exitStatus = (lastEnd && typeof lastEnd.exit_status === 'number') ? lastEnd.exit_status : null;
   const exitReason = lastEnd?.exit_reason || null;
   const isSuccess = lastEnd ? (exitStatus === 0 || /success/i.test(String(exitReason))) : null;
+  // Explanation for why the job ended (for failed jobs, shown in recommendations)
+  const failureExplanation = !isSuccess
+    ? interpretExitStatus(exitStatus, exitReason)
+    : null;
 
   // Precomputed series + averages (live as rows append)
   const derivedSeries = timeSeriesData
@@ -636,23 +711,28 @@ export default function JobDetails() {
   const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
 
-// raw factors from the formula (can now exceed 1.0, no cap)
-const rawCpuFactor = Math.max(0, (maxCpu + 10) / 100);
-const rawMemFactor = Math.max(0, (maxMem + 10) / 100);
+  // Was the job a failure? (non-zero exit)
+  const isFailure = !!lastEnd && typeof exitStatus === 'number' && exitStatus !== 0;
 
-// keep full factors for text / logic
-const cpuFactor = rawCpuFactor;
-const memFactor = rawMemFactor;
+  // base factors from the formula
+  let cpuFactor = Math.max(0, (maxCpu + 10) / 100);
+  let memFactor = Math.max(0, (maxMem + 10) / 100);
 
-// CPU: round *up* to the next whole core, at least 1
-const recommendedCpuCount = bookedCpuCount
-  ? Math.max(1, Math.ceil(bookedCpuCount * cpuFactor))
-  : null;
+  // If the job failed, don't suggest lower resources
+  if (isFailure) {
+    cpuFactor = Math.max(cpuFactor, 1.5);
+    memFactor = Math.max(memFactor, 1.5);
+  }
 
-// Memory: compute raw then round *up* to next whole unit (GB/MB/KB/bytes)
-const recommendedMemBytes = bookedMemBytes
-  ? roundBytesUp(bookedMemBytes * memFactor)
-  : null;
+  // CPU: round *up* to the next whole core, at least 1
+  const recommendedCpuCount = bookedCpuCount
+    ? Math.max(1, Math.ceil(bookedCpuCount * cpuFactor))
+    : null;
+
+  // Memory: compute raw then round *up* to next whole unit (GB/MB/KB/bytes)
+  const recommendedMemBytes = bookedMemBytes
+    ? roundBytesUp(bookedMemBytes * memFactor)
+    : null;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -763,6 +843,41 @@ const recommendedMemBytes = bookedMemBytes
                 </span>
               </div>
 
+              {/* Explain why the job failed, based on PBS/NCI exit status */}
+              {!isSuccess && failureExplanation && (
+                <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-600/60 dark:bg-amber-950/40 dark:text-amber-100">
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200">
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M12 9v4" />
+                        <path d="M12 17h.01" />
+                        <path d="M10.29 3.86 1.82 18a1 1 0 0 0 .86 1.5h18.64a1 1 0 0 0 .86-1.5L13.71 3.86a1 1 0 0 0-1.72 0z" />
+                      </svg>
+                    </div>
+
+                    <div>
+                      <div className="text-sm font-semibold mb-1">
+                        Why this job failed
+                      </div>
+
+                      {/* Larger explanation text (same size as the rest of Resource Recommendations) */}
+                      <p className="text-sm leading-relaxed">
+                        {failureExplanation}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
                 Based on this job&apos;s peak utilisation during this run, recommended future requests are computed as:&nbsp;
                 <span className="inline-block px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 font-mono text-xs">
@@ -778,7 +893,7 @@ const recommendedMemBytes = bookedMemBytes
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
                       <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
-                        CPU 
+                        CPU
                       </span>
                     </div>
                     {bookedCpuCount ? (
@@ -844,7 +959,7 @@ const recommendedMemBytes = bookedMemBytes
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
                       <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">
-                        Memory 
+                        Memory
                       </span>
                     </div>
                     {bookedMemBytes ? (

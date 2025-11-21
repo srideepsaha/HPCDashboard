@@ -3,10 +3,17 @@ import { useSignUp, useClerk, useAuth } from '@clerk/clerk-react';
 // keep if you want to ping your backend after signup
 // import { postSignup } from './authApi';
 
+/**
+ * Validates the username format (3-20 chars, alphanumeric + underscore).
+ */
 function validateUsername(value) {
   return /^[a-zA-Z0-9_]{3,20}$/.test(value);
 }
 
+/**
+ * Calculates a simple password strength score.
+ * Returns 'strong', 'okay', or 'weak' based on length and character variety.
+ */
 function getPasswordStrength(value) {
   let score = 0;
   if (value.length >= 8) score += 1;
@@ -18,6 +25,16 @@ function getPasswordStrength(value) {
   return 'weak';
 }
 
+/**
+ * SignUp Component
+ * 
+ * Handles new user registration.
+ * Features:
+ * - Registration form (Name, Username, Email, Password).
+ * - Password strength indicator.
+ * - Email verification flow (code entry).
+ * - Redirects to dashboard upon successful registration.
+ */
 export default function SignUp() {
   const { isLoaded, signUp } = useSignUp();
   const { setActive, signOut } = useClerk();
@@ -31,7 +48,6 @@ export default function SignUp() {
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirm, setShowConfirm] = React.useState(false);
-  const [agree, setAgree] = React.useState(false);
 
   const [errors, setErrors] = React.useState({});
   const [submitting, setSubmitting] = React.useState(false);
@@ -52,6 +68,10 @@ export default function SignUp() {
     }
   }, [isSignedIn]);
 
+  /**
+   * Validates all sign-up form fields.
+   * Populates the `errors` object if validation fails.
+   */
   const validate = () => {
     const newErrors = {};
     if (!firstName.trim()) newErrors.firstName = 'First name is required';
@@ -71,12 +91,15 @@ export default function SignUp() {
     }
     if (!confirmPassword) newErrors.confirmPassword = 'Confirm your password';
     else if (password !== confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
-    if (!agree) newErrors.agree = 'You must accept the terms';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   // Create the user and send the email verification code
+  /**
+   * Handles the initial sign-up submission.
+   * Creates the user account and triggers the email verification flow.
+   */
   const onSubmit = async (e) => {
     e.preventDefault();
     setServerMessage(null);
@@ -126,6 +149,10 @@ export default function SignUp() {
   };
 
   // Finish verification and activate the session
+  /**
+   * Verifies the email address using the code provided by the user.
+   * Activates the session upon successful verification.
+   */
   const onVerifyEmail = async (e) => {
     e.preventDefault();
     setVerifyErr(''); setVerifyMsg('');
@@ -190,8 +217,7 @@ export default function SignUp() {
     !username ||
     !email ||
     !password ||
-    !confirmPassword ||
-    !agree;
+    !confirmPassword;
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
@@ -387,29 +413,6 @@ export default function SignUp() {
                 {errors.confirmPassword && (
                   <p className="mt-1 text-xs text-red-600">{errors.confirmPassword}</p>
                 )}
-              </div>
-
-              <div className="pt-2">
-                <label className="inline-flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-700"
-                    checked={agree}
-                    onChange={(e) => setAgree(e.target.checked)}
-                  />
-                  <span>
-                    I agree to the{' '}
-                    <a className="underline hover:text-blue-600" href="/terms">
-                      Terms
-                    </a>{' '}
-                    and{' '}
-                    <a className="underline hover:text-blue-600" href="/privacy">
-                      Privacy Policy
-                    </a>
-                    .
-                  </span>
-                </label>
-                {errors.agree && <p className="mt-1 text-xs text-red-600">{errors.agree}</p>}
               </div>
 
               <button

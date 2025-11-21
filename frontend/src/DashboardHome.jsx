@@ -1,3 +1,12 @@
+/**
+ * DashboardHome Component
+ * 
+ * The main landing page for authenticated users. Displays:
+ * - Key Performance Indicators (KPIs) for jobs (Total, Active, Efficiency, Memory).
+ * - Interactive charts for CPU Efficiency and Memory Utilization over time.
+ * - A list of recent jobs with status and resource usage.
+ * - Real-time updates via Server-Sent Events (SSE).
+ */
 import React from 'react';
 import {
   fetchJobsOverview,
@@ -13,6 +22,10 @@ import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 import { useClerk, useAuth, useUser } from '@clerk/clerk-react';
 
+/**
+ * Renders a responsive SVG line chart with a gradient fill.
+ * Handles missing data points by treating 0 as "no data" or interpolating.
+ */
 function MetricLineChart({
   points,
   loading,
@@ -208,6 +221,10 @@ function MetricLineChart({
 }
 
 
+/**
+ * Simple progress bar component.
+ * Renders a gray track with a colored fill based on the percentage value.
+ */
 function ProgressBar({ value, color = 'bg-blue-600' }) {
   const numeric = Number(value);
   const widthPercent = Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : 0;
@@ -280,6 +297,10 @@ export default function DashboardHome() {
   const [kpiLoading, setKpiLoading] = React.useState(true);
   const [kpiError, setKpiError] = React.useState(null);
 
+  /**
+   * Fetches the latest KPI data (Total Jobs, Active Jobs, Efficiency, Memory).
+   * Updates the `kpiData` state and handles loading/error states.
+   */
   const loadKpis = React.useCallback(async () => {
     setKpiLoading(true);
     setKpiError(null);
@@ -398,6 +419,10 @@ export default function DashboardHome() {
   const countedIntoTotalRef = React.useRef(new Set());
 
   // --- Soft chart refresh (no spinner/flicker) ---
+  /**
+   * Refreshes chart data silently without showing a loading spinner.
+   * Used when live updates occur to keep charts in sync.
+   */
   const softRefreshCharts = React.useCallback(async () => {
     try {
       const [cpu, mem] = await Promise.all([
@@ -534,6 +559,10 @@ export default function DashboardHome() {
   }, [normalizeOverviewJob]);
 
 
+  /**
+   * Fetches the list of recent jobs for the table.
+   * Can suppress the loading spinner for background refreshes.
+   */
   const refreshRecentJobs = React.useCallback(
     async ({ signal, suppressLoading = false } = {}) => {
       const isAborted = () => Boolean(signal?.aborted);
@@ -563,6 +592,10 @@ export default function DashboardHome() {
     [applyOverviewCard, deriveRowsFromMap],
   );
 
+  /**
+   * Fetches user notifications.
+   * Optionally preserves the unread badge count (e.g., when auto-refreshing).
+   */
   const refreshNotifications = React.useCallback(
     async ({ preserveBadge = false } = {}) => {
       setNotificationsLoading(true);
@@ -585,6 +618,10 @@ export default function DashboardHome() {
     [],
   );
 
+  /**
+   * Toggles the notification dropdown.
+   * Marks notifications as read and clears the badge when opening.
+   */
   const handleBellClick = () => {
     const opening = !showNotifications;
     setShowNotifications(opening);
@@ -1092,11 +1129,6 @@ export default function DashboardHome() {
                       })
                     )}
                   </div>
-                  <div className="p-3 border-t border-gray-200 dark:border-gray-700">
-                    <button className="w-full text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
-                      View all notifications
-                    </button>
-                  </div>
                 </div>
               )}
             </div>
@@ -1131,10 +1163,14 @@ export default function DashboardHome() {
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Welcome */}
-        <section className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-semibold">Welcome back, {displayName}</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-300">Last login: {lastLoginText}</p>
+        <section>
+          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 sm:p-5 shadow-sm">
+            <h2 className="text-lg sm:text-xl font-semibold">
+              Welcome back, {displayName}
+            </h2>
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+              Last login: {lastLoginText}
+            </p>
           </div>
         </section>
 
@@ -1198,10 +1234,10 @@ export default function DashboardHome() {
                 chartTitle="Memory utilized (%)"
                 gradientId="memoryStroke"
                 gradientStops={[
-                  { offset: '0%', color: '#6ee7b7' },
-                  { offset: '100%', color: '#10b981' },
+                  { offset: '0%', color: '#c084fc' },
+                  { offset: '100%', color: '#9333ea' },
                 ]}
-                dotColor="#059669"
+                dotColor="#9333ea"
                 emptyMessage="No memory utilization samples recorded in the last week."
               />
               {memoryError && !memoryLoading && (
@@ -1360,7 +1396,7 @@ export default function DashboardHome() {
         <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-sm text-gray-600 dark:text-gray-300">Need help getting started?</p>
           <div className="flex gap-3">
-            <button className="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => console.log('View documentation')}>
+            <button className="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => window.location.href = '/documentation'}>
               View documentation
             </button>
           </div>

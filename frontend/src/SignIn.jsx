@@ -2,10 +2,24 @@
 import React from 'react';
 import { useSignIn, useClerk, useAuth } from '@clerk/clerk-react';
 
+/**
+ * Validates that the username meets length and character requirements.
+ * Also allows email format as a valid identifier.
+ */
 function validateUsername(value) {
   return /^[a-zA-Z0-9_@.]{3,50}$/.test(value); // allow emails too
 }
 
+/**
+ * SignIn Component
+ * 
+ * Handles user authentication and login.
+ * Features:
+ * - Username/Email and Password login form.
+ * - Forgot Password flow using email verification codes.
+ * - Redirects to dashboard upon successful login.
+ * - Displays error messages for invalid credentials or auth failures.
+ */
 export default function SignIn() {
   const { isLoaded, signIn } = useSignIn();
   const { setActive } = useClerk();
@@ -32,6 +46,10 @@ export default function SignIn() {
     if (isSignedIn) window.location.href = '/dashboard';
   }, [isSignedIn]);
 
+  /**
+   * Validates the sign-in form inputs.
+   * Updates the `errors` state with any validation issues.
+   */
   const validate = () => {
     const newErrors = {};
     if (!username.trim()) newErrors.username = 'Username or email is required';
@@ -42,6 +60,10 @@ export default function SignIn() {
     return Object.keys(newErrors).length === 0;
   };
 
+  /**
+   * Handles the sign-in form submission.
+   * Attempts to sign in with Clerk and redirects to dashboard on success.
+   */
   const onSubmit = async (e) => {
     e.preventDefault();
     setServerMessage(null);
@@ -97,6 +119,9 @@ export default function SignIn() {
   const disabled = submitting || !username || !password;
 
   // ---------- Forgot Password handlers ----------
+  /**
+   * Initiates the password reset flow by sending a verification code.
+   */
   const startReset = async (e) => {
     e.preventDefault();
     setResetErr('');
@@ -125,6 +150,10 @@ export default function SignIn() {
     }
   };
 
+  /**
+   * Completes the password reset using the code and new password.
+   * Signs the user in upon success.
+   */
   const finishReset = async (e) => {
     e.preventDefault();
     setResetErr('');
@@ -153,8 +182,8 @@ export default function SignIn() {
         code === 'form_code_incorrect'
           ? 'The code is incorrect.'
           : code === 'form_code_expired'
-          ? 'The code has expired. Request a new one.'
-          : err?.errors?.[0]?.longMessage || 'Failed to reset password.';
+            ? 'The code has expired. Request a new one.'
+            : err?.errors?.[0]?.longMessage || 'Failed to reset password.';
       setResetErr(msg);
     } finally {
       setResetting(false);
@@ -196,9 +225,8 @@ export default function SignIn() {
                 name="username"
                 type="text"
                 autoComplete="username"
-                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                  errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                }`}
+                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
               />
@@ -215,9 +243,8 @@ export default function SignIn() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                    errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                  }`}
+                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                    }`}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -249,9 +276,8 @@ export default function SignIn() {
             <button
               type="submit"
               disabled={disabled}
-              className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 dark:focus-visible:ring-offset-gray-800 ${
-                submitting ? 'cursor-wait' : ''
-              }`}
+              className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 dark:focus-visible:ring-offset-gray-800 ${submitting ? 'cursor-wait' : ''
+                }`}
             >
               {submitting ? 'Signing in...' : 'Sign in'}
             </button>
@@ -286,9 +312,8 @@ export default function SignIn() {
                     <button
                       type="submit"
                       disabled={!isLoaded || !resetEmail}
-                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${
-                        !isLoaded ? 'cursor-wait' : ''
-                      }`}
+                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${!isLoaded ? 'cursor-wait' : ''
+                        }`}
                     >
                       Send reset code
                     </button>
@@ -316,9 +341,8 @@ export default function SignIn() {
                     <button
                       type="submit"
                       disabled={resetting}
-                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${
-                        resetting ? 'cursor-wait' : ''
-                      }`}
+                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${resetting ? 'cursor-wait' : ''
+                        }`}
                     >
                       {resetting ? 'Resetting…' : 'Reset password'}
                     </button>

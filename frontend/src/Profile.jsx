@@ -8,10 +8,21 @@ import {
   useReverification,
 } from '@clerk/clerk-react';
 
+/**
+ * Profile Component
+ * 
+ * Displays user profile information and allows password management.
+ * Features:
+ * - Shows user details (Avatar, Name, Email, Join Date, Last Login).
+ * - Password change functionality with step-up verification.
+ * - Theme toggle and navigation back to dashboard.
+ */
 export default function Profile() {
   const { theme, toggleTheme } = useTheme();
   const { user, isLoaded } = useUser();
   const { isLoaded: signInLoaded, signIn, setActive } = useSignIn();
+  const newPasswordInputId = 'profile-new-password';
+  const confirmPasswordInputId = 'profile-confirm-password';
 
   // ------- Clerk-derived basics -------
   const firstName = user?.firstName || '';
@@ -61,6 +72,10 @@ export default function Profile() {
   const confirmValid = newPassword === confirmPassword;
   const canSubmit = isLoaded && !saving && newPwValid && confirmValid;
 
+  /**
+   * Maps Clerk error codes to user-friendly messages.
+   * Handles common password errors like 'pwned', format, or auth issues.
+   */
   function mapClerkError(err) {
     const code = err?.errors?.[0]?.code;
     const long = err?.errors?.[0]?.longMessage;
@@ -78,6 +93,10 @@ export default function Profile() {
     });
   });
 
+  /**
+   * Handles the password change form submission.
+   * Validates inputs, calls the Clerk update method, and manages UI state.
+   */
   async function handleChangePassword(e) {
     e.preventDefault();
     setMessage(''); setError('');
@@ -119,6 +138,9 @@ export default function Profile() {
   // eslint-disable-next-line no-unused-vars
   const [resetErr, setResetErr] = React.useState('');
 
+  /**
+   * Maps password reset errors to user-friendly messages.
+   */
   function mapResetErr(err) {
     const code = err?.errors?.[0]?.code;
     const long = err?.errors?.[0]?.longMessage;
@@ -128,6 +150,9 @@ export default function Profile() {
     return long || 'There was a problem processing your reset.';
   }
 
+  /**
+   * Initiates the password reset flow by sending a code to the email.
+   */
   // eslint-disable-next-line no-unused-vars
   async function startReset(e) {
     e.preventDefault();
@@ -145,6 +170,9 @@ export default function Profile() {
     }
   }
 
+  /**
+   * Completes the password reset using the code and new password.
+   */
   // eslint-disable-next-line no-unused-vars
   async function finishReset(e) {
     e.preventDefault();
@@ -314,9 +342,10 @@ export default function Profile() {
           <SignedIn>
             <form onSubmit={handleChangePassword} className="space-y-4 max-w-md mt-4">
               <div>
-                <label className="block text-sm mb-1">New password</label>
+                <label className="block text-sm mb-1" htmlFor={newPasswordInputId}>New password</label>
                 <div className="relative">
                   <input
+                    id={newPasswordInputId}
                     type={showNew ? 'text' : 'password'}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-12 text-sm dark:border-gray-700 dark:bg-gray-900"
                     value={newPassword}
@@ -332,9 +361,10 @@ export default function Profile() {
               </div>
 
               <div>
-                <label className="block text-sm mb-1">Confirm new password</label>
+                <label className="block text-sm mb-1" htmlFor={confirmPasswordInputId}>Confirm new password</label>
                 <div className="relative">
                   <input
+                    id={confirmPasswordInputId}
                     type={showConf ? 'text' : 'password'}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 pr-12 text-sm dark:border-gray-700 dark:bg-gray-900"
                     value={confirmPassword}

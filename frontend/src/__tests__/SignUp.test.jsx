@@ -55,7 +55,6 @@ describe('SignUp', () => {
     await user.type(screen.getByLabelText(/^email$/i), 'ada@example.com');
     await user.type(screen.getByLabelText(/^password$/i), 'StrongPwd1!');
     await user.type(screen.getByLabelText(/confirm password/i), 'StrongPwd1!');
-    await user.click(screen.getByRole('checkbox'));
   };
 
   it('shows validation errors when submitting invalid form', async () => {
@@ -69,7 +68,6 @@ describe('SignUp', () => {
     await user.type(screen.getByLabelText(/^email$/i), 'invalid-email');
     await user.type(screen.getByLabelText(/^password$/i), 'short');
     await user.type(screen.getByLabelText(/confirm password/i), 'different');
-    await user.click(screen.getByRole('checkbox'));
 
     await user.click(screen.getByRole('button', { name: /create account/i }));
 

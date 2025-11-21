@@ -24,44 +24,161 @@ usage_root() {
   cat <<USAGE
 ${APP_NAME} <command> [options]
 
+A small helper for running jobs on Gadi:
+  - bootstraps a Python venv (if needed)
+  - generates a PBS script
+  - submits with qsub
+  - optionally streams psutil telemetry to an HTTP endpoint
+
 Commands:
-  run     Submit a job (bootstrap venv if needed, generate PBS, qsub)
+  run     Submit a PBS job (see "gadi-app run --help" for options)
   help    Show this help
 
-Run "${APP_NAME} help run" for run options.
+Quick examples:
+  # Simple Python script (uses default python3/3.11.7 + ~/venvs/py311)
+  ${APP_NAME} run --target job.py
+
+  # MPI job with an existing binary
+  ${APP_NAME} run --target "mpirun -np \$PBS_NCPUS ./mpi_pi 50000000 50 0" --load openmpi/4.1.5
+
+  # Compile + run C in one go
+  ${APP_NAME} run --target "gcc -O3 app.c -o app && ./app"
+
+Run "${APP_NAME} run --help" for detailed run options and more examples.
 USAGE
 }
 
 usage_run() {
   cat <<'USAGE'
 Usage: gadi-app run [options]
-  --target <file-or-command>   What to run (e.g. job.py | job.sh | app.c | "python -m pkg" | "mpirun -np 8 ./a.out")
 
-  # Python / modules
-  --py-mod <module>            Python module to load (default: python3/3.11.7)
-  --load <module>              Load an extra module (repeatable), e.g. --load openmpi/4.1.5 --load netcdf/4.9.2
-  --venv <path>                Virtualenv path (default: ~/venvs/py311)
-  --reqs <file>                Pip requirements file (default: requirements.txt)
+Overview:
+  Wraps your program or shell command in a PBS job on Gadi.
+  You can either:
+    * point at a file (job.py, job.sh, prog.c, prog.cpp, script.sh), OR
+    * pass a quoted command string ("mpirun -np 8 ./a.out", "python -m pkg", ...)
 
-  # PBS resources
-  --project <P>                PBS project (default: nf33)
-  --queue <Q>                  PBS queue (default: normal)
-  --ncpus <N>                  PBS ncpus (default: 4)
-  --mem <SIZE>                 PBS mem (default: 4GB)
-  --walltime <HH:MM:SS>        PBS walltime (default: 00:10:00)
-  --jobfs <SIZE>               PBS jobfs (default: 100MB)
-  --storage <STR>              PBS storage (default: gdata/nf33+scratch/nf33)
-  --name <JOBNAME>             PBS job name (default: derived from target)
+  If --target points to an existing file, gadi-app auto-detects:
+    *.py   -> runs: python -u job.py
+    *.sh   -> runs: bash job.sh
+    *.c    -> runs: gcc -O3 -march=native -o prog prog.c && ./prog
+    *.cpp  -> runs: g++ -O3 -march=native -o prog prog.cpp && ./prog
+    other  -> chmod +x and exec ("./target")
 
-  # Telemetry (optional)
-  --api-base <URL>             If set, stream NDJSON to this ingest API base
-  --api-token <TOKEN>          If set, include this token in telemetry requests
+  If --target does NOT match an existing file, it is treated as a shell command and
+  executed inside the job as: bash -lc "<your command>".
 
-Examples:
-  gadi-app run --target job.py
-  gadi-app run --target app.c --load gcc/12.2.0
-  gadi-app run --target "mpirun -np 8 ./a.out" --load openmpi/4.1.5
-  gadi-app run --target convert.py --load netcdf/4.9.2 --load hdf5/1.14.3
+Required:
+  --target <file-or-command>
+      What to run, e.g.:
+        job.py
+        job.sh
+        app.c
+        "python -m mypackage.cli --arg 123"
+        "mpirun -np 8 ./a.out"
+        "mpicc -O3 mpi_pi.c -o mpi_pi && mpirun -np $PBS_NCPUS ./mpi_pi"
+
+Python / modules:
+  --py-mod <module>
+      Python module to load first (default: python3/3.11.7)
+      Examples: python3/3.11.7, conda/analysis3-25.09
+
+  --load <module>
+      Load an extra module (repeatable).
+      Examples:
+        --load openmpi/4.1.5
+        --load netcdf/4.9.2 --load hdf5/1.14.3
+      These are loaded after --py-mod inside the PBS job.
+
+  --venv <path>
+      Virtualenv path (default: ~/venvs/py311).
+      If it does not exist, a new venv is created with --system-site-packages.
+
+  --reqs <file>
+      Pip requirements file (default: requirements.txt).
+      If the file exists, 'pip install -r <file>' is run in the venv.
+
+PBS resources:
+  --project <P>      PBS project (default: nf33)
+  --queue <Q>        PBS queue (default: normal)
+  --ncpus <N>        PBS ncpus (default: 4)
+  --mem <SIZE>       PBS mem (default: 4GB)
+  --walltime <T>     PBS walltime (default: 00:10:00), format HH:MM:SS
+  --jobfs <SIZE>     PBS jobfs (default: 100MB)
+  --storage <STR>    PBS storage (default: gdata/nf33+scratch/nf33)
+  --name <JOBNAME>   PBS job name (default: derived from target or "job")
+
+Telemetry (optional):
+  --api-base <URL>
+      If set, psutil telemetry events (NDJSON) are sent to this ingest API base.
+      Example: --api-base "https://example.ngrok-free.app"
+
+  --api-token <TOKEN>
+      If set, this token is included in telemetry HTTP requests (e.g. bearer token).
+
+  --interval <SECONDS>
+      Sampling interval for psutil telemetry (default: 0.5).
+
+  If --api-base is NOT set, telemetry is written locally to "psutil_<JOBID>.log"
+  in the submission directory, and a "job_end" event is appended when the job
+  finishes (based on PBS output and Service Units).
+
+---------------------------------------------------------
+Common patterns / examples
+---------------------------------------------------------
+
+1) Simple Python script
+    gadi-app run --target job.py
+
+2) Python with extra modules loaded (e.g. NetCDF + HDF5)
+    gadi-app run \
+      --target convert.py \
+      --load netcdf/4.9.2 \
+      --load hdf5/1.14.3 \
+      --ncpus 4 --mem 8GB --walltime 01:00:00
+
+3) MPI job with a precompiled binary
+    gadi-app run \
+      --target "mpirun -np $PBS_NCPUS ./mpi_pi 50000000 50 0" \
+      --load openmpi/4.1.5 \
+      --ncpus 8 --mem 8GB --walltime 00:30:00
+
+4) MPI job that compiles C then runs (single source file)
+    gadi-app run \
+      --target "mpicc -O3 -march=native mpi_pi.c -o mpi_pi && mpirun -np $PBS_NCPUS ./mpi_pi 50000000 50 0" \
+      --load openmpi/4.1.5 \
+      --ncpus 8 --mem 8GB --walltime 00:30:00
+
+5) Python MPI job using mpi4py
+    # mpi_pi.py uses mpi4py inside
+    gadi-app run \
+      --target "mpirun -np $PBS_NCPUS python -u mpi_pi.py 50000000 50 0" \
+      --load openmpi/4.1.5 \
+      --ncpus 4 --mem 8GB --walltime 00:20:00
+
+6) Dask/xarray job (single-node LocalCluster, using conda/analysis3)
+    # job_tests.py creates a Dask LocalCluster and writes a Zarr store
+    gadi-app run \
+      --target job_tests.py \
+      --py-mod conda/analysis3-25.09 \
+      --ncpus 8 --mem 32GB --walltime 02:00:00 \
+      --name dask_oisst
+
+7) C or C++ file letting gadi-app auto-compile
+    # Uses gcc/g++ on the compute node:
+    gadi-app run --target app.c
+    gadi-app run --target solver.cpp
+
+8) Shell script with multiple steps
+    # myjob.sh can do anything: modules, mpirun, preprocessing, etc.
+    gadi-app run --target myjob.sh --ncpus 4 --mem 8GB --walltime 01:00:00
+
+Notes:
+  * If your target is a file, keep it in the current directory when calling gadi-app.
+  * If your target is a command string, quote it so the shell does not split it early.
+  * Use $PBS_NCPUS inside commands to match the ncpus you requested.
+  * All jobs run with '/usr/bin/time -v' wrapped around your command, and stdout/stderr
+    are saved to 'job_<JOBID>.log' plus the standard PBS .o<JOBNUM> file.
 USAGE
 }
 
@@ -81,6 +198,7 @@ JOB_TARGET="${JOB_TARGET:-job.py}"      # file or command string
 EXTRA_MODULES="${EXTRA_MODULES:-}"      # comma-separated (e.g. "openmpi/4.1.5,netcdf/4.9.2)"
 export PSUTIL_INGEST_BASE_URL="${PSUTIL_INGEST_BASE_URL:-}"   # optional
 export PSUTIL_INGEST_TOKEN="${PSUTIL_INGEST_TOKEN:-}"         # optional (new)
+PSUTIL_INTERVAL="${PSUTIL_INTERVAL:-0.5}"
 # ----------------------------------------------------------
 
 # ------------------- PBS metadata (single qstat) -------------------
@@ -119,7 +237,7 @@ printf '{"event":"job_start","user_id":"%s","job_id":"%s","queue":"%s","job_name
        "$USER" "$PBS_JOBID" "$QUEUE" "$JOB_NAME" "$PROJECT" "$BOOKED_WALLTIME" "$BOOKED_MEM" "$(date +%s.%3N)" > "$PSU_LOG"
 
 python3 new_psutil.py \
-  --tree-pid $$ --interval 0.5 --outfile "$PSU_LOG" --summary "$PSU_SUM" \
+  --tree-pid $$ --interval "$PSUTIL_INTERVAL" --outfile "$PSU_LOG" --summary "$PSU_SUM" \
   --user-id "$USER" --job-id "$PBS_JOBID" --booked-walltime "$BOOKED_WALLTIME" \
   --booked-mem "$BOOKED_MEM" --queue "$QUEUE" --job-name "$JOB_NAME" --project "$PROJECT" \
   2> "$PBS_O_WORKDIR/psutil_err_${PBS_JOBID}.log" &
@@ -166,6 +284,7 @@ run_cmd() {
   local API_BASE="$API_BASE_DEFAULT"
   local TOKEN="$TOKEN_DEFAULT"
   local EXTRA_LOADS=()
+  local PSUTIL_INTERVAL="0.5"
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -184,6 +303,7 @@ run_cmd() {
       --name) JOB_NAME="$2"; shift 2;;
       --api-base) API_BASE="$2"; shift 2;;
       --api-token) TOKEN="$2"; shift 2;;
+      --interval) PSUTIL_INTERVAL="$2"; shift 2;;
       -h|--help) usage_run; exit 0;;
       *) echo "Unknown option: $1"; usage_run; exit 2;;
     esac
@@ -219,7 +339,7 @@ run_cmd() {
   echo ">> Submitting PBS job..."
   JOBID=$(qsub -P "$PROJECT" -q "$QUEUE" -l "ncpus=$NCPUS,mem=$MEM,walltime=$WALLTIME,jobfs=$JOBFS,storage=$STORAGE" \
          -N "$JOB_NAME" -j oe \
-         -v "PY_MOD=$PY_MOD,VENV_PATH=$VENV_PATH,JOB_TARGET=$JOB_TARGET,EXTRA_MODULES=$EXTRA_MODULES_STR,PSUTIL_INGEST_BASE_URL=$API_BASE,PSUTIL_INGEST_TOKEN=$TOKEN" \
+         -v "PY_MOD=$PY_MOD,VENV_PATH=$VENV_PATH,JOB_TARGET=$JOB_TARGET,EXTRA_MODULES=$EXTRA_MODULES_STR,PSUTIL_INGEST_BASE_URL=$API_BASE,PSUTIL_INGEST_TOKEN=$TOKEN,PSUTIL_INTERVAL=$PSUTIL_INTERVAL" \
          "$PBS_FILE")
   echo "Submitted: $JOBID"
 

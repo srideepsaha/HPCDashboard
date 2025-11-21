@@ -5,6 +5,7 @@ import SignIn from './SignIn';
 import DashboardHome from './DashboardHome';
 import Profile from './Profile';
 import JobDetails from './JobDetails';
+import Documentation from './Documentation';
 import './App.css';
 
 import { useClerk, RedirectToSignIn } from '@clerk/clerk-react';
@@ -193,6 +194,13 @@ function App() {
     return (
       <AuthReady>
         <JobDetails />
+      </AuthReady>
+    );
+
+  if (path === '/documentation') 
+    return (
+      <AuthReady revalidateOnTabVisible={false}>
+        <Documentation />
       </AuthReady>
     );
 

@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: ["**"]   # run on all branches
+    branches: ["main"]   # run on all branches
   pull_request:        # optional — remove if you only want push
   workflow_dispatch:   # manual trigger
 
@@ -100,8 +100,8 @@ jobs:
       - name: Make app importable
         run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
 
-      # - name: Ruff (strict)
-      #   run: ruff check .
+      - name: Ruff (strict)
+        run: ruff check .
 
       # ---------- unit tests ----------
       - name: Pytest (unit) with coverage
