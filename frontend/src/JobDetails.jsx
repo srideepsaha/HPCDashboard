@@ -734,6 +734,17 @@ export default function JobDetails() {
     ? roundBytesUp(bookedMemBytes * memFactor)
     : null;
 
+  // Effective percentages based on the *rounded* recommendation
+  const effectiveCpuPercent =
+    bookedCpuCount && recommendedCpuCount != null
+      ? (recommendedCpuCount / bookedCpuCount) * 100
+      : null;
+
+  const effectiveMemPercent =
+    bookedMemBytes && recommendedMemBytes != null
+      ? (recommendedMemBytes / bookedMemBytes) * 100
+      : null;
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* Header */}
@@ -946,7 +957,9 @@ export default function JobDetails() {
                           />
                         </div>
                         <p className="mt-1 text-xs text-blue-800/80 dark:text-blue-200/80">
-                          Use {(cpuFactor * 100).toFixed(1)}% of current booking next time.
+                          {effectiveCpuPercent != null
+                            ? `Use ${effectiveCpuPercent.toFixed(1)}% of current booking next time.`
+                            : 'No CPU booking info.'}
                         </p>
                       </div>
                     )}
@@ -1012,7 +1025,9 @@ export default function JobDetails() {
                           />
                         </div>
                         <p className="mt-1 text-xs text-purple-800/80 dark:text-purple-200/80">
-                          Use {(memFactor * 100).toFixed(1)}% of current booking next time.
+                          {effectiveMemPercent != null
+                            ? `Use ${effectiveMemPercent.toFixed(1)}% of current booking next time.`
+                            : 'No memory booking info.'}
                         </p>
                       </div>
                     )}
