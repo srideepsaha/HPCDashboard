@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: ["**"]   # run on all branches
+    branches: ["main"]   # run on all branches
   pull_request:        # optional — remove if you only want push
   workflow_dispatch:   # manual trigger
 
