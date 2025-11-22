@@ -3,7 +3,6 @@ import React from 'react';
 import { formatBytes } from '../utils/jobMetrics';
 
 const headers = [
-  { key: 'event', label: 'Type' },
   { key: 't', label: 'Timestamp' },
   { key: 'allowed_cpus', label: 'Allowed CPUs' },
   { key: 'rss_bytes_sum', label: 'RSS Bytes Sum' },
@@ -18,8 +17,7 @@ const headers = [
   { key: 'project', label: 'Project' },
   { key: 'booked_walltime', label: 'Booked Walltime' },
   { key: 'booked_walltime_sec', label: 'Booked Walltime (sec)' },
-  { key: 'booked_mem', label: 'Booked Memory' },
-  { key: 'booked_mem_bytes', label: 'Booked Memory (bytes)' },
+  { key: 'booked_mem_bytes', label: 'Booked Memory (GB)' },
 ];
 
 /**
