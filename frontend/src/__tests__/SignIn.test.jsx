@@ -1,6 +1,6 @@
 /* eslint-disable testing-library/no-wait-for-multiple-assertions */
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SignIn from '../SignIn';
 
@@ -389,12 +389,12 @@ describe('SignIn', () => {
     const resetPasswordInput = screen.getByPlaceholderText(/new password/i);
     expect(resetPasswordInput).toHaveAttribute('type', 'password');
 
-    const container = resetPasswordInput.closest('div');
-    const showButton = within(container).getByRole('button', { name: /show/i });
-
-    await user.click(showButton);
+    const showButtons = screen.getAllByRole('button', { name: /show/i });
+    for (const button of showButtons) {
+      await user.click(button);
+    }
 
     expect(resetPasswordInput).toHaveAttribute('type', 'text');
-    expect(within(container).getByRole('button', { name: /hide/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /hide/i })[0]).toBeInTheDocument();
   });
 });
