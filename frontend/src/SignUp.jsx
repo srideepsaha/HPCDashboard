@@ -32,7 +32,6 @@ function getPasswordStrength(value) {
  * Features:
  * - Registration form (Name, Username, Email, Password).
  * - Password strength indicator.
- * - Email verification flow (code entry).
  * - Redirects to dashboard upon successful registration.
  */
 export default function SignUp() {
@@ -52,13 +51,6 @@ export default function SignUp() {
   const [errors, setErrors] = React.useState({});
   const [submitting, setSubmitting] = React.useState(false);
   const [serverMessage, setServerMessage] = React.useState(null);
-
-  // Email verification step
-  const [needsEmailVerify, setNeedsEmailVerify] = React.useState(false);
-  const [emailCode, setEmailCode] = React.useState('');
-  const [verifying, setVerifying] = React.useState(false);
-  const [verifyMsg, setVerifyMsg] = React.useState('');
-  const [verifyErr, setVerifyErr] = React.useState('');
 
   const strength = getPasswordStrength(password);
 
@@ -95,10 +87,9 @@ export default function SignUp() {
     return Object.keys(newErrors).length === 0;
   };
 
-  // Create the user and send the email verification code
   /**
    * Handles the initial sign-up submission.
-   * Creates the user account and triggers the email verification flow.
+   * Creates the user account and activates the session (no email code step).
    */
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -113,7 +104,7 @@ export default function SignUp() {
     setSubmitting(true);
     try {
       // 1) Create the sign-up with email + username + password
-      await signUp.create({
+      const result = await signUp.create({
         emailAddress: email,
         username,
         password,
@@ -121,56 +112,7 @@ export default function SignUp() {
         lastName,
       });
 
-      // 2) Send verification code to email
-      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
-
-      // Move UI to code entry step
-      setNeedsEmailVerify(true);
-      setServerMessage({
-        type: 'success',
-        text: 'We sent a verification code to your email.',
-      });
-    } catch (err) {
-      const msg =
-        (err?.errors && err.errors.map((e) => e.message).join(' | ')) ||
-        err?.message ||
-        'Signup failed';
-      if (msg.toLowerCase().includes('session already exists')) {
-        setServerMessage({
-          type: 'error',
-          text: 'You are already signed in. Continue to dashboard or sign out to create a new account.',
-        });
-      } else {
-        setServerMessage({ type: 'error', text: msg });
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Finish verification and activate the session
-  /**
-   * Verifies the email address using the code provided by the user.
-   * Activates the session upon successful verification.
-   */
-  const onVerifyEmail = async (e) => {
-    e.preventDefault();
-    setVerifyErr(''); setVerifyMsg('');
-    if (!isLoaded || !signUp) {
-      setVerifyErr('Authentication not ready yet, please try again.');
-      return;
-    }
-    if (!emailCode.trim()) {
-      setVerifyErr('Enter the verification code.');
-      return;
-    }
-
-    setVerifying(true);
-    try {
-      const result = await signUp.attemptEmailAddressVerification({
-        code: emailCode.trim(),
-      });
-
+      // 2) If sign-up is complete, activate the session
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId });
 
@@ -192,21 +134,30 @@ export default function SignUp() {
         // OPTIONAL: tell your backend you have a new user
         // await postSignup({ firstName, lastName, username, email });
 
-        setVerifyMsg('Email verified. Redirecting…');
         window.location.href = '/dashboard';
         return;
       }
 
-      // If not complete, show a generic message
-      setVerifyErr('Additional verification required. Please follow the prompts.');
+      // If not complete, your Clerk instance may still require extra steps
+      setServerMessage({
+        type: 'error',
+        text: 'Additional verification is required in your Clerk settings.',
+      });
     } catch (err) {
       const msg =
         (err?.errors && err.errors.map((e) => e.message).join(' | ')) ||
         err?.message ||
-        'Verification failed';
-      setVerifyErr(msg);
+        'Signup failed';
+      if (msg.toLowerCase().includes('session already exists')) {
+        setServerMessage({
+          type: 'error',
+          text: 'You are already signed in. Continue to dashboard or sign out to create a new account.',
+        });
+      } else {
+        setServerMessage({ type: 'error', text: msg });
+      }
     } finally {
-      setVerifying(false);
+      setSubmitting(false);
     }
   };
 
@@ -225,16 +176,14 @@ export default function SignUp() {
         <div className="rounded-2xl border border-gray-200/70 bg-white/90 backdrop-blur shadow-xl p-6 sm:p-8 dark:bg-gray-800/80 dark:border-gray-700">
           <header className="mb-6 text-center">
             <h1 className="text-2xl sm:text-3xl font-semibold">
-              {needsEmailVerify ? 'Verify your email' : 'Create your account'}
+              Create your account
             </h1>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-              {needsEmailVerify
-                ? 'Enter the code we sent to your email to finish creating your account.'
-                : 'Manage your HPC jobs and resources efficiently.'}
+              Manage your HPC jobs and resources efficiently.
             </p>
           </header>
 
-          {serverMessage && !needsEmailVerify && (
+          {serverMessage && (
             <div
               className={
                 'mb-4 text-sm rounded-md p-3 ' +
@@ -262,253 +211,211 @@ export default function SignUp() {
             </div>
           )}
 
-          {/* Step 1: Sign-up form */}
-          {!needsEmailVerify && (
-            <form onSubmit={onSubmit} className="space-y-4" noValidate>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="firstName" className="block text-sm font-medium">
-                    First name
-                  </label>
-                  <input
-                    id="firstName"
-                    name="firstName"
-                    type="text"
-                    autoComplete="given-name"
-                    className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.firstName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                      }`}
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                  />
-                  {errors.firstName && <p className="mt-1 text-xs text-red-600">{errors.firstName}</p>}
-                </div>
-
-                <div>
-                  <label htmlFor="lastName" className="block text-sm font-medium">
-                    Last name
-                  </label>
-                  <input
-                    id="lastName"
-                    name="lastName"
-                    type="text"
-                    autoComplete="family-name"
-                    className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.lastName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                      }`}
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                  />
-                  {errors.lastName && <p className="mt-1 text-xs text-red-600">{errors.lastName}</p>}
-                </div>
-              </div>
-
+          {/* Sign-up form */}
+          <form onSubmit={onSubmit} className="space-y-4" noValidate>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="username" className="block text-sm font-medium">
-                  Username
+                <label htmlFor="firstName" className="block text-sm font-medium">
+                  First name
                 </label>
                 <input
-                  id="username"
-                  name="username"
+                  id="firstName"
+                  name="firstName"
                   type="text"
-                  autoComplete="username"
-                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                    }`}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  onBlur={() => {
-                    if (username && !validateUsername(username))
-                      setErrors((p) => ({
-                        ...p,
-                        username:
-                          'Username must be 3-20 characters, letters, numbers, and underscores only',
-                      }));
-                  }}
+                  autoComplete="given-name"
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.firstName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
                 />
-                {errors.username && <p className="mt-1 text-xs text-red-600">{errors.username}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.email ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                    }`}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-                {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="password" className="block text-sm font-medium">
-                  Password
-                </label>
-                <div className="mt-1 relative">
-                  <input
-                    id="password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                      }`}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <div className="absolute inset-y-0 right-2 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-                    >
-                      {showPassword ? 'Hide' : 'Show'}
-                    </button>
-                  </div>
-                </div>
-                <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="text-gray-600 dark:text-gray-300">Strength:</span>
-                  <span
-                    className={
-                      strength === 'strong'
-                        ? 'text-green-600'
-                        : strength === 'okay'
-                          ? 'text-yellow-600'
-                          : 'text-red-600'
-                    }
-                  >
-                    {strength}
-                  </span>
-                </div>
-                {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="confirmPassword" className="block text-sm font-medium">
-                  Confirm password
-                </label>
-                <div className="mt-1 relative">
-                  <input
-                    id="confirmPassword"
-                    name="confirmPassword"
-                    type={showConfirm ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.confirmPassword ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                      }`}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                  />
-                  <div className="absolute inset-y-0 right-2 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirm((v) => !v)}
-                      className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-                    >
-                      {showConfirm ? 'Hide' : 'Show'}
-                    </button>
-                  </div>
-                </div>
-                {errors.confirmPassword && (
-                  <p className="mt-1 text-xs text-red-600">{errors.confirmPassword}</p>
+                {errors.firstName && (
+                  <p className="mt-1 text-xs text-red-600">{errors.firstName}</p>
                 )}
               </div>
 
-              <button
-                type="submit"
-                disabled={disabled}
-                className={`w-full mt-2 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white disabled:opacity-60 disabled:cursor-not-allowed dark:focus-visible:ring-offset-gray-800 ${submitting ? 'cursor-wait' : ''
-                  }`}
-              >
-                {submitting ? 'Creating...' : 'Create account'}
-              </button>
-
-              {isSignedIn && (
-                <div className="mt-4 text-center text-sm">
-                  Already signed in.{' '}
-                  <a href="/dashboard" className="text-blue-600 underline">
-                    Go to dashboard
-                  </a>{' '}
-                  or{' '}
-                  <button
-                    type="button"
-                    className="text-blue-600 underline"
-                    onClick={() => signOut().then(() => window.location.reload())}
-                  >
-                    use another account
-                  </button>
-                  .
-                </div>
-              )}
-
-              <p className="mt-4 text-center text-sm text-gray-600 dark:text-gray-300">
-                Already have an account?{' '}
-                <a href="/signin" className="font-medium text-blue-600 hover:underline">
-                  Sign in
-                </a>
-              </p>
-            </form>
-          )}
-
-          {/* Step 2: Email verification code */}
-          {needsEmailVerify && (
-            <form onSubmit={onVerifyEmail} className="space-y-4" noValidate>
               <div>
-                <label htmlFor="emailCode" className="block text-sm font-medium">
-                  Verification code
+                <label htmlFor="lastName" className="block text-sm font-medium">
+                  Last name
                 </label>
                 <input
-                  id="emailCode"
-                  name="emailCode"
+                  id="lastName"
+                  name="lastName"
                   type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  className="mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-700"
-                  value={emailCode}
-                  onChange={(e) => setEmailCode(e.target.value)}
-                  autoFocus
-                  required
+                  autoComplete="family-name"
+                  className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.lastName ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
                 />
+                {errors.lastName && (
+                  <p className="mt-1 text-xs text-red-600">{errors.lastName}</p>
+                )}
               </div>
+            </div>
 
-              {verifyErr && (
-                <p className="text-sm text-red-600 dark:text-red-400">{verifyErr}</p>
-              )}
-              {verifyMsg && (
-                <p className="text-sm text-green-600 dark:text-green-400">{verifyMsg}</p>
-              )}
-
-              <button
-                type="submit"
-                disabled={verifying}
-                className="w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60"
-              >
-                {verifying ? 'Verifying…' : 'Verify & continue'}
-              </button>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  // Re-send code
-                  try {
-                    await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
-                    setVerifyMsg('Code re-sent to your email.');
-                    setVerifyErr('');
-                  } catch (e) {
-                    setVerifyErr('Could not resend code. Please try again.');
-                  }
+            <div>
+              <label htmlFor="username" className="block text-sm font-medium">
+                Username
+              </label>
+              <input
+                id="username"
+                name="username"
+                type="text"
+                autoComplete="username"
+                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                  errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                }`}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                onBlur={() => {
+                  if (username && !validateUsername(username))
+                    setErrors((p) => ({
+                      ...p,
+                      username:
+                        'Username must be 3-20 characters, letters, numbers, and underscores only',
+                    }));
                 }}
-                className="w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium border border-gray-300 bg-white hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
-              >
-                Resend code
-              </button>
+              />
+              {errors.username && (
+                <p className="mt-1 text-xs text-red-600">{errors.username}</p>
+              )}
+            </div>
 
-              <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-300">
-                Enter the 6-digit code sent to <span className="font-mono">{email}</span>.
-              </p>
-            </form>
-          )}
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium">
+                Email
+              </label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                  errors.email ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                }`}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              {errors.email && (
+                <p className="mt-1 text-xs text-red-600">{errors.email}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium">
+                Password
+              </label>
+              <div className="mt-1 relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <div className="absolute inset-y-0 right-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center justify-between text-xs">
+                <span className="text-gray-600 dark:text-gray-300">Strength:</span>
+                <span
+                  className={
+                    strength === 'strong'
+                      ? 'text-green-600'
+                      : strength === 'okay'
+                      ? 'text-yellow-600'
+                      : 'text-red-600'
+                  }
+                >
+                  {strength}
+                </span>
+              </div>
+              {errors.password && (
+                <p className="mt-1 text-xs text-red-600">{errors.password}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="confirmPassword" className="block text-sm font-medium">
+                Confirm password
+              </label>
+              <div className="mt-1 relative">
+                <input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type={showConfirm ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.confirmPassword
+                      ? 'border-red-500'
+                      : 'border-gray-300 dark:border-gray-700'
+                  }`}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+                <div className="absolute inset-y-0 right-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+                  >
+                    {showConfirm ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
+              {errors.confirmPassword && (
+                <p className="mt-1 text-xs text-red-600">{errors.confirmPassword}</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={disabled}
+              className={`w-full mt-2 inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 focus-visible:ring-offset-white disabled:opacity-60 disabled:cursor-not-allowed dark:focus-visible:ring-offset-gray-800 ${
+                submitting ? 'cursor-wait' : ''
+              }`}
+            >
+              {submitting ? 'Creating...' : 'Create account'}
+            </button>
+
+            {isSignedIn && (
+              <div className="mt-4 text-center text-sm">
+                Already signed in.{' '}
+                <a href="/dashboard" className="text-blue-600 underline">
+                  Go to dashboard
+                </a>{' '}
+                or{' '}
+                <button
+                  type="button"
+                  className="text-blue-600 underline"
+                  onClick={() => signOut().then(() => window.location.reload())}
+                >
+                  use another account
+                </button>
+                .
+              </div>
+            )}
+
+            <p className="mt-4 text-center text-sm text-gray-600 dark:text-gray-300">
+              Already have an account?{' '}
+              <a href="/signin" className="font-medium text-blue-600 hover:underline">
+                Sign in
+              </a>
+            </p>
+          </form>
         </div>
       </section>
     </main>

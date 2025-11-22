@@ -4,10 +4,10 @@ import { useSignIn, useClerk, useAuth } from '@clerk/clerk-react';
 
 /**
  * Validates that the username meets length and character requirements.
- * Also allows email format as a valid identifier.
+ * (No more email allowed here.)
  */
 function validateUsername(value) {
-  return /^[a-zA-Z0-9_@.]{3,50}$/.test(value); // allow emails too
+  return /^[a-zA-Z0-9_]{3,50}$/.test(value); // letters, numbers, underscore
 }
 
 /**
@@ -15,7 +15,7 @@ function validateUsername(value) {
  * 
  * Handles user authentication and login.
  * Features:
- * - Username/Email and Password login form.
+ * - Username and Password login form.
  * - Forgot Password flow using email verification codes.
  * - Redirects to dashboard upon successful login.
  * - Displays error messages for invalid credentials or auth failures.
@@ -41,6 +41,7 @@ export default function SignIn() {
   const [resetting, setResetting] = React.useState(false);
   const [resetMsg, setResetMsg] = React.useState('');
   const [resetErr, setResetErr] = React.useState('');
+  const [showResetPassword, setShowResetPassword] = React.useState(false); // show/hide reset password
 
   React.useEffect(() => {
     if (isSignedIn) window.location.href = '/dashboard';
@@ -52,9 +53,9 @@ export default function SignIn() {
    */
   const validate = () => {
     const newErrors = {};
-    if (!username.trim()) newErrors.username = 'Username or email is required';
+    if (!username.trim()) newErrors.username = 'Username is required';
     else if (!validateUsername(username))
-      newErrors.username = 'Must be a valid username or email';
+      newErrors.username = 'Must be a valid username (3–50 chars, letters, numbers, underscores)';
     if (!password) newErrors.password = 'Password is required';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -77,7 +78,7 @@ export default function SignIn() {
     setSubmitting(true);
     try {
       const result = await signIn.create({
-        identifier: username.trim(),
+        identifier: username.trim(), // now only username
         password,
       });
 
@@ -218,15 +219,16 @@ export default function SignIn() {
           <form onSubmit={onSubmit} className="space-y-4" noValidate>
             <div>
               <label htmlFor="username" className="block text-sm font-medium">
-                Username or Email
+                Username
               </label>
               <input
                 id="username"
                 name="username"
                 type="text"
                 autoComplete="username"
-                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                  }`}
+                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                  errors.username ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                }`}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
               />
@@ -243,8 +245,9 @@ export default function SignIn() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
-                    }`}
+                  className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                    errors.password ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                  }`}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -276,8 +279,9 @@ export default function SignIn() {
             <button
               type="submit"
               disabled={disabled}
-              className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 dark:focus-visible:ring-offset-gray-800 ${submitting ? 'cursor-wait' : ''
-                }`}
+              className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 dark:focus-visible:ring-offset-gray-800 ${
+                submitting ? 'cursor-wait' : ''
+              }`}
             >
               {submitting ? 'Signing in...' : 'Sign in'}
             </button>
@@ -312,8 +316,9 @@ export default function SignIn() {
                     <button
                       type="submit"
                       disabled={!isLoaded || !resetEmail}
-                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${!isLoaded ? 'cursor-wait' : ''
-                        }`}
+                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${
+                        !isLoaded ? 'cursor-wait' : ''
+                      }`}
                     >
                       Send reset code
                     </button>
@@ -328,21 +333,33 @@ export default function SignIn() {
                       onChange={(e) => setResetCode(e.target.value)}
                       required
                     />
-                    <input
-                      type="password"
-                      placeholder="New password"
-                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900"
-                      value={resetNewPassword}
-                      onChange={(e) => setResetNewPassword(e.target.value)}
-                      required
-                    />
+                    <div className="relative">
+                      <input
+                        type={showResetPassword ? 'text' : 'password'}
+                        placeholder="New password"
+                        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 pr-24 text-sm dark:border-gray-700 dark:bg-gray-900"
+                        value={resetNewPassword}
+                        onChange={(e) => setResetNewPassword(e.target.value)}
+                        required
+                      />
+                      <div className="absolute inset-y-0 right-2 flex items-center">
+                        <button
+                          type="button"
+                          onClick={() => setShowResetPassword((v) => !v)}
+                          className="text-xs px-2 py-1 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
+                        >
+                          {showResetPassword ? 'Hide' : 'Show'}
+                        </button>
+                      </div>
+                    </div>
                     {resetErr && <p className="text-xs text-red-600">{resetErr}</p>}
                     {resetMsg && <p className="text-xs text-green-600">{resetMsg}</p>}
                     <button
                       type="submit"
                       disabled={resetting}
-                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${resetting ? 'cursor-wait' : ''
-                        }`}
+                      className={`w-full inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 ${
+                        resetting ? 'cursor-wait' : ''
+                      }`}
                     >
                       {resetting ? 'Resetting…' : 'Reset password'}
                     </button>
