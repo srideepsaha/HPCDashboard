@@ -232,7 +232,7 @@ describe('JobDetails', () => {
       });
     });
 
-    const failedTexts = await screen.findAllByText(/Job failed/i);
+    const failedTexts = await screen.findAllByText(/Job incomplete/i);
     expect(failedTexts.length).toBeGreaterThan(0);
 
     expect(screen.getByText(/Failed \(exit 1\)/i)).toBeInTheDocument();

@@ -131,9 +131,9 @@ const interpretExitStatus = (exitStatus, exitReason) => {
       case -15:
         return 'The job was terminated with SIGTERM (signal 15). On Gadi this usually means the walltime limit was exceeded or the job was manually cancelled.';
       case -29:
-        return 'The job failed because it exceeded its walltime limit.';
+        return 'The job did not complete because it exceeded its walltime limit.';
       default:
-        return `The job failed with scheduler-specific exit code ${exitStatus}. Check the PBS job output file for more details.`;
+        return `The job did not complete with scheduler-specific exit code ${exitStatus}. Check the PBS job output file for more details.`;
     }
   }
 
@@ -854,9 +854,9 @@ export default function JobDetails() {
                   )}
                 </svg>
                 <div>
-                  <div className="font-semibold">{isSuccess ? 'Job succeeded' : 'Job failed'}</div>
+                  <div className="font-semibold">{isSuccess ? 'Job succeeded' : 'Job incomplete'}</div>
                   <div className="text-sm mt-0.5">
-                    {exitReason ? exitReason : (isSuccess ? 'Success' : 'Failure')}
+                    {exitReason ? exitReason : (isSuccess ? 'Success' : 'Incomplete')}
                     {typeof exitStatus === 'number' ? ` (exit ${exitStatus})` : ''}
                   </div>
                 </div>
@@ -922,7 +922,7 @@ export default function JobDetails() {
 
                     <div>
                       <div className="text-sm font-semibold mb-1">
-                        Why this job failed
+                        Why this job did not complete successfully:
                       </div>
 
                       <p className="text-sm leading-relaxed">
@@ -931,7 +931,7 @@ export default function JobDetails() {
 
                       {(cpuFailureClamped || memFailureClamped) && (
                         <p className="mt-3 text-sm leading-relaxed text-amber-800 dark:text-amber-100">
-                          Because this job failed, we avoid suggesting lower resources. If the formula
+                          Because this job was incomplete, we avoid suggesting lower resources. If the formula
                           would request less than your current booking, a minimum&nbsp;
                           <span className="font-semibold">1.5×</span> multiplier is applied instead.
                         </p>
