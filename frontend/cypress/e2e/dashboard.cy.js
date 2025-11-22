@@ -12,15 +12,16 @@ describe('Dashboard home', () => {
   };
 
   const login = () => {
-    const email = Cypress.env('CYPRESS_TEST_USER_EMAIL');
+    const username = Cypress.env('CYPRESS_TEST_USER_USERNAME');
     const password = Cypress.env('CYPRESS_TEST_USER_PASSWORD');
-    expect(email, 'CYPRESS_TEST_USER_EMAIL must be set').to.be.a('string');
+
+    expect(username, 'CYPRESS_TEST_USER_USERNAME must be set').to.be.a('string');
     expect(password, 'CYPRESS_TEST_USER_PASSWORD must be set').to.be.a('string');
 
     cy.visit('/signin');
     waitForClerkBootstrap();
 
-    cy.get('#username').should('be.visible').clear().type(email);
+    cy.get('#username').should('be.visible').clear().type(username);
     cy.get('#password').should('be.visible').clear().type(password, { log: false });
     cy.contains('button', 'Sign in', { timeout: 10000 }).should('be.enabled').click();
 
