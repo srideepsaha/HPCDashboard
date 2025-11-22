@@ -131,9 +131,9 @@ const interpretExitStatus = (exitStatus, exitReason) => {
       case -15:
         return 'The job was terminated with SIGTERM (signal 15). On Gadi this usually means the walltime limit was exceeded or the job was manually cancelled.';
       case -29:
-        return 'The job failed because it exceeded its walltime limit.';
+        return 'The job did not complete because it exceeded its walltime limit.';
       default:
-        return `The job failed with scheduler-specific exit code ${exitStatus}. Check the PBS job output file for more details.`;
+        return `The job did not complete with scheduler-specific exit code ${exitStatus}. Check the PBS job output file for more details.`;
     }
   }
 
@@ -375,6 +375,20 @@ export default function JobDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [timeRange, setTimeRange] = useState(null); // Zoom feature
+
+  // Recommendation safety margin (in %), persisted across reloads
+  const [recommendationMargin, setRecommendationMargin] = useState(() => {
+    if (typeof window === 'undefined') return 10;
+    const saved = window.localStorage.getItem('recommendationMargin');
+    const n = saved != null ? Number(saved) : 10;
+    return Number.isFinite(n) ? n : 10;
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('recommendationMargin', String(recommendationMargin));
+    }
+  }, [recommendationMargin]);
 
   // --- keep some header values handy for live rows ---
   const bookedBytesRef = useRef(0);
@@ -707,22 +721,30 @@ export default function JobDetails() {
     : 0;
 
   // Recommended booked resources for next run:
-  // recommended = (percentage used + 10) * booked / 100
+  // recommended = (max % used + recommendationMargin) * booked / 100
   const bookedCpuCount = Array.isArray(jobData.allowed_cpus) ? jobData.allowed_cpus.length : 0;
   const bookedMemBytes = Number.isFinite(jobData.booked_mem_bytes) ? jobData.booked_mem_bytes : 0;
 
   // Was the job a failure? (non-zero exit)
   const isFailure = !!lastEnd && typeof exitStatus === 'number' && exitStatus !== 0;
 
-  // base factors from the formula
-  let cpuFactor = Math.max(0, (maxCpu + 10) / 100);
-  let memFactor = Math.max(0, (maxMem + 10) / 100);
+  // base factors from the formula (before any failure overrides)
+  const safeMargin = Math.max(0, Number.isFinite(recommendationMargin) ? recommendationMargin : 0);
+  const baseCpuFactor = Math.max(0, (maxCpu + safeMargin) / 100);
+  const baseMemFactor = Math.max(0, (maxMem + safeMargin) / 100);
 
-  // If the job failed, don't suggest lower resources
+  let cpuFactor = baseCpuFactor;
+  let memFactor = baseMemFactor;
+
+  // If the job failed, don't suggest lower resources (min 1.5×)
   if (isFailure) {
     cpuFactor = Math.max(cpuFactor, 1.5);
     memFactor = Math.max(memFactor, 1.5);
   }
+
+  // Did we actually clamp due to failure?
+  const cpuFailureClamped = isFailure && baseCpuFactor < 1.5;
+  const memFailureClamped = isFailure && baseMemFactor < 1.5;
 
   // CPU: round *up* to the next whole core, at least 1
   const recommendedCpuCount = bookedCpuCount
@@ -733,6 +755,17 @@ export default function JobDetails() {
   const recommendedMemBytes = bookedMemBytes
     ? roundBytesUp(bookedMemBytes * memFactor)
     : null;
+
+  // Effective percentages based on the *rounded* recommendation
+  const effectiveCpuPercent =
+    bookedCpuCount && recommendedCpuCount != null
+      ? (recommendedCpuCount / bookedCpuCount) * 100
+      : null;
+
+  const effectiveMemPercent =
+    bookedMemBytes && recommendedMemBytes != null
+      ? (recommendedMemBytes / bookedMemBytes) * 100
+      : null;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -821,9 +854,9 @@ export default function JobDetails() {
                   )}
                 </svg>
                 <div>
-                  <div className="font-semibold">{isSuccess ? 'Job succeeded' : 'Job failed'}</div>
+                  <div className="font-semibold">{isSuccess ? 'Job succeeded' : 'Job incomplete'}</div>
                   <div className="text-sm mt-0.5">
-                    {exitReason ? exitReason : (isSuccess ? 'Success' : 'Failure')}
+                    {exitReason ? exitReason : (isSuccess ? 'Success' : 'Incomplete')}
                     {typeof exitStatus === 'number' ? ` (exit ${exitStatus})` : ''}
                   </div>
                 </div>
@@ -841,6 +874,30 @@ export default function JobDetails() {
                 <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
                   Auto-tuned from this run
                 </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Adjust the safety margin added on top of peak utilisation:
+                </p>
+                <div className="flex items-center gap-2">
+                  <label className="text-xs text-gray-500 dark:text-gray-400">
+                    Margin (%)
+                  </label>
+                  <input
+                    type="number"
+                    value={recommendationMargin}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isNaN(val)) {
+                        setRecommendationMargin(0);
+                      } else {
+                        setRecommendationMargin(val);
+                      }
+                    }}
+                    className="w-20 px-2 py-1 text-xs font-mono rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
               </div>
 
               {/* Explain why the job failed, based on PBS/NCI exit status */}
@@ -865,25 +922,32 @@ export default function JobDetails() {
 
                     <div>
                       <div className="text-sm font-semibold mb-1">
-                        Why this job failed
+                        Why this job did not complete successfully:
                       </div>
 
-                      {/* Larger explanation text (same size as the rest of Resource Recommendations) */}
                       <p className="text-sm leading-relaxed">
                         {failureExplanation}
                       </p>
+
+                      {(cpuFailureClamped || memFailureClamped) && (
+                        <p className="mt-3 text-sm leading-relaxed text-amber-800 dark:text-amber-100">
+                          Because this job was incomplete, we avoid suggesting lower resources. If the formula
+                          would request less than your current booking, a minimum&nbsp;
+                          <span className="font-semibold">1.5×</span> multiplier is applied instead.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
               )}
 
 
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
-                Based on this job&apos;s peak utilisation during this run, recommended future requests are computed as:&nbsp;
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                Based on this job&apos;s peak utilisation during this run, recommended future
+                requests are computed as:&nbsp;
                 <span className="inline-block px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 font-mono text-xs">
-                  (max % used + 10) × booked / 100
-                </span>
-                .
+                  (peak usage % + {recommendationMargin}) × booked / 100
+                </span>.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
@@ -928,6 +992,17 @@ export default function JobDetails() {
                       </span>
                     </div>
 
+                    {Number.isFinite(maxCpu) && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                          Peak usage
+                        </span>
+                        <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                          {maxCpu.toFixed(1)}%
+                        </span>
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between">
                       <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
                         Recommended next request
@@ -936,6 +1011,19 @@ export default function JobDetails() {
                         {recommendedCpuCount != null ? `${recommendedCpuCount} cores` : '—'}
                       </span>
                     </div>
+
+                    {bookedCpuCount && recommendedCpuCount != null && effectiveCpuPercent != null && (
+                      <p className="mt-1 text-xs font-medium text-blue-700 dark:text-blue-300">
+                        Multiplier (rounded):&nbsp;
+                        <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                          {cpuFactor.toFixed(2)}×
+                        </span>
+                        <span className="mx-1 text-gray-400 dark:text-gray-500">→</span>
+                        <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+                          {(effectiveCpuPercent / 100).toFixed(2)}×
+                        </span>
+                      </p>
+                    )}
 
                     {bookedCpuCount && recommendedCpuCount != null && (
                       <div className="mt-2">
@@ -946,7 +1034,9 @@ export default function JobDetails() {
                           />
                         </div>
                         <p className="mt-1 text-xs text-blue-800/80 dark:text-blue-200/80">
-                          Use {(cpuFactor * 100).toFixed(1)}% of current booking next time.
+                          {effectiveCpuPercent != null
+                            ? `Use ${((effectiveCpuPercent / 100).toFixed(2) * 100).toFixed(1)}% of current booking next time.`
+                            : 'No CPU booking info.'}
                         </p>
                       </div>
                     )}
@@ -994,6 +1084,17 @@ export default function JobDetails() {
                       </span>
                     </div>
 
+                    {Number.isFinite(maxMem) && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                          Peak usage
+                        </span>
+                        <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                          {maxMem.toFixed(1)}%
+                        </span>
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between">
                       <span className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
                         Recommended next request
@@ -1002,6 +1103,19 @@ export default function JobDetails() {
                         {recommendedMemBytes != null ? formatBytes(recommendedMemBytes) : '—'}
                       </span>
                     </div>
+
+                    {bookedMemBytes && recommendedMemBytes != null && effectiveMemPercent != null && (
+                      <p className="mt-1 text-xs font-medium text-purple-700 dark:text-purple-300">
+                        Multiplier (rounded):&nbsp;
+                        <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                          {memFactor.toFixed(2)}×
+                        </span>
+                        <span className="mx-1 text-gray-400 dark:text-gray-500">→</span>
+                        <span className="font-mono text-sm font-semibold text-purple-700 dark:text-purple-300">
+                          {(effectiveMemPercent / 100).toFixed(2)}×
+                        </span>
+                      </p>
+                    )}
 
                     {bookedMemBytes && recommendedMemBytes != null && (
                       <div className="mt-2">
@@ -1012,7 +1126,9 @@ export default function JobDetails() {
                           />
                         </div>
                         <p className="mt-1 text-xs text-purple-800/80 dark:text-purple-200/80">
-                          Use {(memFactor * 100).toFixed(1)}% of current booking next time.
+                          {effectiveMemPercent != null
+                            ? `Use ${((effectiveMemPercent / 100).toFixed(2) * 100).toFixed(1)}% of current booking next time.`
+                            : 'No memory booking info.'}
                         </p>
                       </div>
                     )}

@@ -1,12 +1,11 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
-import { act } from 'react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import JobDetails from '../JobDetails';
 
 jest.mock('../components/TimeSeriesChart', () => ({
   __esModule: true,
-  default: jest.fn(() => <div data-testid="time-series-chart" />),
+  default: jest.fn((props) => <div data-testid="time-series-chart" />),
 }));
 
 jest.mock('../components/DataTable', () => ({
@@ -24,6 +23,7 @@ jest.mock('../api', () => ({
   openJobStream: jest.fn(),
 }));
 
+const TimeSeriesChart = require('../components/TimeSeriesChart').default;
 const DataTable = require('../components/DataTable').default;
 const { useTheme } = require('../hooks/useTheme');
 const { fetchJob, fetchJobTimeseries, openJobStream } = require('../api');
@@ -80,9 +80,32 @@ describe('JobDetails', () => {
     Object.defineProperty(window, 'sessionStorage', {
       value: {
         getItem: jest.fn((key) => store[key] ?? null),
-        setItem: jest.fn((key, value) => { store[key] = value; }),
-        removeItem: jest.fn((key) => { delete store[key]; }),
-        clear: jest.fn(() => { Object.keys(store).forEach((k) => delete store[k]); }),
+        setItem: jest.fn((key, value) => {
+          store[key] = value;
+        }),
+        removeItem: jest.fn((key) => {
+          delete store[key];
+        }),
+        clear: jest.fn(() => {
+          Object.keys(store).forEach((k) => delete store[k]);
+        }),
+      },
+      configurable: true,
+    });
+
+    const localStore = {};
+    Object.defineProperty(window, 'localStorage', {
+      value: {
+        getItem: jest.fn((key) => localStore[key] ?? null),
+        setItem: jest.fn((key, value) => {
+          localStore[key] = value;
+        }),
+        removeItem: jest.fn((key) => {
+          delete localStore[key];
+        }),
+        clear: jest.fn(() => {
+          Object.keys(localStore).forEach((k) => delete localStore[k]);
+        }),
       },
       configurable: true,
     });
@@ -146,7 +169,10 @@ describe('JobDetails', () => {
     });
 
     expect(window.sessionStorage.setItem).toHaveBeenCalled();
-    const storageCall = window.sessionStorage.setItem.mock.calls[window.sessionStorage.setItem.mock.calls.length - 1];
+    const storageCall =
+      window.sessionStorage.setItem.mock.calls[
+        window.sessionStorage.setItem.mock.calls.length - 1
+      ];
     const [, storedValue] = storageCall;
     const parsed = JSON.parse(storedValue);
     expect(parsed[0]).toMatchObject({ event: 'job_end', exit_status: 1 });
@@ -165,5 +191,103 @@ describe('JobDetails', () => {
       const rows = finalCall[0].rows;
       expect(rows.some((r) => r.t === 1_700_000_800)).toBe(true);
     });
+  });
+
+  it('shows a success status banner and resource recommendations based on utilisation', async () => {
+    render(<JobDetails />);
+
+    await screen.findByRole('heading', { name: 'Job Details' });
+
+    expect(screen.getByText(/Job succeeded/i)).toBeInTheDocument();
+    expect(screen.getByText(/Success \(exit 0\)/i)).toBeInTheDocument();
+
+    expect(screen.getByText(/Resource Recommendations/i)).toBeInTheDocument();
+    expect(screen.getByText(/Auto-tuned from this run/i)).toBeInTheDocument();
+
+    const marginInput = screen.getByRole('spinbutton');
+    expect(marginInput).toHaveValue(10);
+
+    const recLabels = screen.getAllByText(/Recommended next request/i);
+    const cpuRecommended = recLabels[0].parentElement.querySelector('span.font-mono');
+    const memRecommended = recLabels[1].parentElement.querySelector('span.font-mono');
+
+    expect(cpuRecommended.textContent).toContain('3 cores');
+    expect(memRecommended.textContent).toContain('2.0 GB');
+
+    const multiplierLines = screen.getAllByText(/Multiplier \(rounded\):/i);
+    expect(multiplierLines.length).toBe(2);
+  });
+
+  it('shows failure reason and clamped recommendations when the job fails', async () => {
+    render(<JobDetails />);
+    await screen.findByRole('heading', { name: 'Job Details' });
+
+    act(() => {
+      latestHandlers.onMessage({
+        event: 'job_end',
+        job_id: 'job-123',
+        t: 1_700_000_700,
+        exit_status: 1,
+        exit_reason: 'Failed',
+      });
+    });
+
+    const failedTexts = await screen.findAllByText(/Job incomplete/i);
+    expect(failedTexts.length).toBeGreaterThan(0);
+
+    expect(screen.getByText(/Failed \(exit 1\)/i)).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/exited with code 1 \(general error\)/i),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/we avoid suggesting lower resources/i),
+    ).toBeInTheDocument();
+
+    const multiplierLines = screen.getAllByText(/Multiplier \(rounded\):/i);
+    expect(multiplierLines[0].textContent).toMatch(/1\.50×/);
+    expect(multiplierLines[1].textContent).toMatch(/1\.50×/);
+  });
+
+  it('allows zooming via chart selection and shows a reset zoom button', async () => {
+    const user = userEvent.setup();
+    render(<JobDetails />);
+
+    await screen.findByRole('heading', { name: 'Job Details' });
+
+    const firstChartCall = TimeSeriesChart.mock.calls[0][0];
+    expect(typeof firstChartCall.onTimeRangeSelect).toBe('function');
+
+    act(() => {
+      firstChartCall.onTimeRangeSelect({
+        min: 1_700_000_000,
+        max: 1_700_000_050,
+      });
+    });
+
+    const resetButtons = await screen.findAllByText(/Reset Zoom/i);
+    expect(resetButtons.length).toBeGreaterThan(0);
+
+    const initialCallCount = TimeSeriesChart.mock.calls.length;
+    await user.click(resetButtons[0]);
+
+    await waitFor(() => {
+      expect(TimeSeriesChart.mock.calls.length).toBeGreaterThan(initialCallCount);
+    });
+  });
+
+  it('calls window.print when Print Details is clicked', async () => {
+    const user = userEvent.setup();
+    window.print = jest.fn();
+
+    render(<JobDetails />);
+
+    await screen.findByRole('heading', { name: 'Job Details' });
+
+    await user.click(
+      screen.getByRole('button', { name: /Print Details/i }),
+    );
+    expect(window.print).toHaveBeenCalled();
   });
 });
