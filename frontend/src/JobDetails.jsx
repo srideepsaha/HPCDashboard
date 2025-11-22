@@ -1035,7 +1035,7 @@ export default function JobDetails() {
                         </div>
                         <p className="mt-1 text-xs text-blue-800/80 dark:text-blue-200/80">
                           {effectiveCpuPercent != null
-                            ? `Use ${effectiveCpuPercent.toFixed(1)}% of current booking next time.`
+                            ? `Use ${((effectiveCpuPercent / 100).toFixed(2) * 100).toFixed(1)}% of current booking next time.`
                             : 'No CPU booking info.'}
                         </p>
                       </div>
@@ -1127,7 +1127,7 @@ export default function JobDetails() {
                         </div>
                         <p className="mt-1 text-xs text-purple-800/80 dark:text-purple-200/80">
                           {effectiveMemPercent != null
-                            ? `Use ${effectiveMemPercent.toFixed(1)}% of current booking next time.`
+                            ? `Use ${((effectiveMemPercent / 100).toFixed(2) * 100).toFixed(1)}% of current booking next time.`
                             : 'No memory booking info.'}
                         </p>
                       </div>
