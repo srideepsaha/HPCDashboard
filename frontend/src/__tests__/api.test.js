@@ -4,9 +4,13 @@ import {
   openJobStream,
   postJobsBulkFile,
   postJobsBulkArray,
+  submitJobStart,
   fetchJob,
   fetchJobTimeseries,
   fetchJobsOverview,
+  fetchDashboardKpis,
+  fetchCpuEfficiencySeries,
+  fetchMemoryUtilizationSeries,
   fetchUserNotifications,
   markNotificationsRead,
 } from '../api';
@@ -53,6 +57,20 @@ describe('api helpers', () => {
     expect(stream).toEqual(expect.objectContaining({ close: expect.any(Function) }));
   });
 
+  it('opens overview stream with default handlers', () => {
+    openSSE.mockReturnValue({ close: jest.fn() });
+
+    const stream = openJobsOverviewStream();
+
+    expect(openSSE).toHaveBeenCalledWith(
+      `${API_BASE}/jobs/stream`,
+      expect.objectContaining({
+        heartbeatTimeoutMs: 300000,
+      }),
+    );
+    expect(stream).toEqual(expect.objectContaining({ close: expect.any(Function) }));
+  });
+
   it('opens job stream for encoded ids', () => {
     const handlers = { onOpen: jest.fn() };
     openSSE.mockReturnValue({ close: jest.fn() });
@@ -66,6 +84,20 @@ describe('api helpers', () => {
         heartbeatTimeoutMs: 0,
       }),
     );
+  });
+
+  it('opens job stream with default handlers', () => {
+    openSSE.mockReturnValue({ close: jest.fn() });
+
+    const stream = openJobStream('job-xyz');
+
+    expect(openSSE).toHaveBeenCalledWith(
+      `${API_BASE}/jobs/job-xyz/stream`,
+      expect.objectContaining({
+        heartbeatTimeoutMs: 0,
+      }),
+    );
+    expect(stream).toEqual(expect.objectContaining({ close: expect.any(Function) }));
   });
 
   it('uploads NDJSON files with auth header', async () => {
@@ -88,6 +120,17 @@ describe('api helpers', () => {
     expect(options.body).toBe('line-one\nline-two');
   });
 
+  it('throws when postJobsBulkFile fails', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+    });
+
+    const file = { text: jest.fn().mockResolvedValue('bad-line') };
+
+    await expect(postJobsBulkFile(file)).rejects.toThrow('/ingest/buffer/bulk failed: 500');
+  });
+
   it('throws detailed error when bulk array upload fails', async () => {
     fetchMock.mockResolvedValue({
       ok: false,
@@ -104,6 +147,35 @@ describe('api helpers', () => {
     });
   });
 
+  it('submits job start payload successfully', async () => {
+    const jsonSpy = jest.fn().mockResolvedValue({ inserted: 1, mode: 'single' });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jsonSpy,
+    });
+
+    const payload = { job_id: 'abc', user_id: 'u1' };
+    const result = await submitJobStart(payload);
+
+    expect(result).toEqual({ inserted: 1, mode: 'single' });
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE}/ingest/buffer/record`);
+    expect(options.method).toBe('POST');
+    expect(options.headers['Content-Type']).toBe('application/json');
+    expect(JSON.parse(options.body)).toEqual(payload);
+  });
+
+  it('throws when submitJobStart fails', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: jest.fn().mockResolvedValue('oops'),
+    });
+
+    await expect(submitJobStart({ job_id: 'fail' })).rejects.toThrow('Job submission failed: 400 oops');
+  });
+
   it('retries fetchJob once after 403 and refreshes token', async () => {
     const firstRes = { ok: false, status: 403 };
     const secondRes = { ok: true, status: 200, json: jest.fn().mockResolvedValue({ summary: { job_id: 'abc' } }) };
@@ -118,6 +190,23 @@ describe('api helpers', () => {
 
     const secondHeaders = fetchMock.mock.calls[1][1].headers;
     expect(secondHeaders.Authorization).toBe('Bearer fresh-token');
+  });
+
+  it('fetchJob works without Clerk and omits auth header', async () => {
+    const jsonSpy = jest.fn().mockResolvedValue({ summary: { job_id: 'no-auth' } });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: jsonSpy,
+    });
+
+    delete window.Clerk;
+
+    const data = await fetchJob('no-auth');
+
+    expect(data).toEqual({ summary: { job_id: 'no-auth' } });
+    const [, options] = fetchMock.mock.calls[0];
+    expect(options.headers.Authorization).toBeUndefined();
   });
 
   it('returns friendly payload when timeseries endpoint responds 404', async () => {
@@ -138,6 +227,15 @@ describe('api helpers', () => {
     });
 
     infoSpy.mockRestore();
+  });
+
+  it('throws when timeseries endpoint responds with non-404 error', async () => {
+    fetchMock.mockResolvedValue({
+      status: 500,
+      ok: false,
+    });
+
+    await expect(fetchJobTimeseries('job-err')).rejects.toThrow('Timeseries failed: 500');
   });
 
   it('builds query string for jobs overview', async () => {
@@ -166,6 +264,48 @@ describe('api helpers', () => {
     expect(calledUrl).toContain('sort_dir=asc');
   });
 
+  it('fetches dashboard KPIs', async () => {
+    const payload = { jobs: 10 };
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue(payload),
+    });
+
+    const result = await fetchDashboardKpis();
+
+    expect(result).toEqual(payload);
+    const calledUrl = fetchMock.mock.calls[0][0];
+    expect(calledUrl).toBe(`${API_BASE}/jobs/kpis`);
+  });
+
+  it('fetches CPU efficiency series', async () => {
+    const payload = { series: [] };
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue(payload),
+    });
+
+    const result = await fetchCpuEfficiencySeries();
+
+    expect(result).toEqual(payload);
+    const calledUrl = fetchMock.mock.calls[0][0];
+    expect(calledUrl).toBe(`${API_BASE}/jobs/metrics/cpu-efficiency`);
+  });
+
+  it('fetches memory utilization series', async () => {
+    const payload = { series: [] };
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue(payload),
+    });
+
+    const result = await fetchMemoryUtilizationSeries();
+
+    expect(result).toEqual(payload);
+    const calledUrl = fetchMock.mock.calls[0][0];
+    expect(calledUrl).toBe(`${API_BASE}/jobs/metrics/memory-utilization`);
+  });
+
   it('clamps notification limit and returns JSON', async () => {
     const notifications = { items: [{ id: 1 }] };
     fetchMock.mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue(notifications) });
@@ -175,6 +315,20 @@ describe('api helpers', () => {
     expect(result).toEqual(notifications);
     const calledUrl = fetchMock.mock.calls[0][0];
     expect(calledUrl).toBe(`${API_BASE}/jobs/notifications?limit=50`);
+  });
+
+  it('uses default limit when fetching notifications', async () => {
+    const notifications = { items: [] };
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue(notifications),
+    });
+
+    const result = await fetchUserNotifications();
+
+    expect(result).toEqual(notifications);
+    const calledUrl = fetchMock.mock.calls[0][0];
+    expect(calledUrl).toBe(`${API_BASE}/jobs/notifications?limit=10`);
   });
 
   it('marks notifications as read via POST', async () => {
@@ -187,5 +341,14 @@ describe('api helpers', () => {
     expect(url).toBe(`${API_BASE}/jobs/notifications/mark-read`);
     expect(options.method).toBe('POST');
     expect(options.headers['Content-Type']).toBe('application/json');
+  });
+
+  it('throws when markNotificationsRead fails', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+    });
+
+    await expect(markNotificationsRead()).rejects.toThrow('/jobs/notifications/mark-read failed: 500');
   });
 });

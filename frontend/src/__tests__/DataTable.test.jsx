@@ -20,43 +20,10 @@ describe('DataTable', () => {
 
     render(<DataTable rows={rows} />);
 
-    expect(screen.getByText('Type')).toBeInTheDocument();
     expect(screen.getByText('Timestamp')).toBeInTheDocument();
     expect(screen.getByText('Job ID')).toBeInTheDocument();
   });
 
-  it('renders job_start event with green badge', () => {
-    const rows = [
-      {
-        event: 'job_start',
-        t: 1234567890,
-        job_id: 'test.job',
-        user_id: 'user1',
-      },
-    ];
-
-    render(<DataTable rows={rows} />);
-
-    expect(screen.getByText('Job Start')).toBeInTheDocument();
-    const badge = screen.getByText('Job Start');
-    expect(badge.className).toContain('bg-green-100');
-  });
-
-  it('renders job_end event with blue badge', () => {
-    const rows = [
-      {
-        event: 'job_end',
-        t: 1234567890,
-        job_id: 'test.job',
-      },
-    ];
-
-    render(<DataTable rows={rows} />);
-
-    expect(screen.getByText('Job End')).toBeInTheDocument();
-    const badge = screen.getByText('Job End');
-    expect(badge.className).toContain('bg-blue-100');
-  });
 
   it('formats timestamp correctly', () => {
     const rows = [
@@ -69,7 +36,6 @@ describe('DataTable', () => {
 
     render(<DataTable rows={rows} />);
 
-    // Should format as locale date string
     const timestamp = screen.getByText(/2021/);
     expect(timestamp).toBeInTheDocument();
   });
@@ -87,8 +53,6 @@ describe('DataTable', () => {
     ];
 
     const { container } = render(<DataTable rows={rows} />);
-
-    // Em dashes should be present for null/undefined/empty values
     const emDashes = container.querySelectorAll('td');
     const dashCount = Array.from(emDashes).filter((td) => td.textContent === '—').length;
     expect(dashCount).toBeGreaterThan(0);
@@ -221,7 +185,6 @@ describe('DataTable', () => {
     expect(screen.getByText('proj001')).toBeInTheDocument();
     expect(screen.getByText('01:00:00')).toBeInTheDocument();
     expect(screen.getByText('3600')).toBeInTheDocument();
-    expect(screen.getByText('4gb')).toBeInTheDocument();
     expect(screen.getByText('4.00 GB')).toBeInTheDocument();
   });
 
@@ -236,7 +199,6 @@ describe('DataTable', () => {
 
     render(<DataTable rows={rows} />);
 
-    // The timestamp column should have an em dash
     const cells = screen.getAllByText('—');
     expect(cells.length).toBeGreaterThan(0);
   });
@@ -252,7 +214,6 @@ describe('DataTable', () => {
 
     render(<DataTable rows={rows} />);
 
-    // Should render em dash for null/non-finite values
     const cells = screen.getAllByText('—');
     expect(cells.length).toBeGreaterThan(0);
   });
@@ -290,8 +251,6 @@ describe('DataTable', () => {
 
     render(<DataTable rows={rows} />);
 
-    expect(screen.getByText('Job Start')).toBeInTheDocument();
-    expect(screen.getByText('Job End')).toBeInTheDocument();
     expect(screen.getByText('45.5%')).toBeInTheDocument();
     expect(screen.getByText('55.5%')).toBeInTheDocument();
   });

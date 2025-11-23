@@ -14,29 +14,6 @@ describe('Clerk Sign In flow', () => {
     cy.waitForClerk(); // your custom promise gate (window.Clerk.loaded)
   };
 
-  it('signs in with email and reaches the dashboard', () => {
-    cy.clerkTestSetup();
-
-    const email = Cypress.env('CYPRESS_TEST_USER_EMAIL');
-    const password = Cypress.env('CYPRESS_TEST_USER_PASSWORD');
-    expect(email, 'CYPRESS_TEST_USER_EMAIL must be set').to.be.a('string');
-    expect(password, 'CYPRESS_TEST_USER_PASSWORD must be set').to.be.a('string');
-
-    cy.visit('/signin');
-    waitForClerkBootstrap();
-
-    cy.get('#username').should('be.visible').clear().type(email);
-    cy.get('#password').should('be.visible').clear().type(password, { log: false });
-
-    // Ensure the button has actually become enabled before clicking
-    cy.contains('button', 'Sign in', { timeout: 10000 })
-      .should('be.enabled')
-      .click();
-
-    cy.location('pathname', { timeout: 30000 }).should('eq', '/dashboard');
-    cy.contains(/dashboard|overview|jobs/i).should('be.visible');
-  });
-
   it('signs in with username and reaches the dashboard (if username env is configured)', function () {
     cy.clerkTestSetup();
 

@@ -12,15 +12,15 @@ describe('Job details page', () => {
   };
 
   const signInViaUI = () => {
-    const email = Cypress.env('CYPRESS_TEST_USER_EMAIL');
+    const username = Cypress.env('CYPRESS_TEST_USER_USERNAME');
     const password = Cypress.env('CYPRESS_TEST_USER_PASSWORD');
-    expect(email, 'CYPRESS_TEST_USER_EMAIL must be set').to.be.a('string');
+    expect(username, 'CYPRESS_TEST_USER_USERNAME must be set').to.be.a('string');
     expect(password, 'CYPRESS_TEST_USER_PASSWORD must be set').to.be.a('string');
 
     cy.visit('/signin');
     waitForClerkBootstrap();
 
-    cy.get('#username').should('be.visible').clear().type(email);
+    cy.get('#username').should('be.visible').clear().type(username);
     cy.get('#password').should('be.visible').clear().type(password, { log: false });
     cy.contains('button', 'Sign in', { timeout: 10000 }).should('be.enabled').click();
 
@@ -58,13 +58,25 @@ describe('Job details page', () => {
         .should('have.length.greaterThan', 0)
         .first()
         .then(($tr) => {
-          // Try clicking a link if present…
-          const link = $tr.find('a[href^="/job/"]').first();
-          if (link.length) {
-            cy.wrap(link).click();
+          // Try link in the row first
+          const $link = $tr.find('a[href^="/job/"]').first();
+
+          if ($link.length) {
+            const href = $link.attr('href');
+            // Re-query via Cypress so we don't use a stale element
+            cy.get(`a[href="${href}"]`).first().click();
           } else {
-            // …otherwise click the 2nd cell (adjust if your job id/name is another column)
-            cy.wrap($tr).find('td').eq(1).click();
+            // Fallback: click the 2nd cell
+            const $cell = $tr.find('td').eq(1);
+            const text = $cell.text().trim();
+
+            if (text) {
+              // Re-query this cell by its text
+              cy.contains('table tbody tr td', text).first().click();
+            } else {
+              // Absolute fallback: click the cell we already found
+              cy.wrap($cell).click();
+            }
           }
         });
 

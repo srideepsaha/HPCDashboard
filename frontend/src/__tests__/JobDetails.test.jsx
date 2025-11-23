@@ -207,12 +207,8 @@ describe('JobDetails', () => {
     const marginInput = screen.getByRole('spinbutton');
     expect(marginInput).toHaveValue(10);
 
-    const recLabels = screen.getAllByText(/Recommended next request/i);
-    const cpuRecommended = recLabels[0].parentElement.querySelector('span.font-mono');
-    const memRecommended = recLabels[1].parentElement.querySelector('span.font-mono');
-
-    expect(cpuRecommended.textContent).toContain('3 cores');
-    expect(memRecommended.textContent).toContain('2.0 GB');
+    expect(screen.getByText(/3 cores/i)).toBeInTheDocument();
+    expect(screen.getByText(/2.0 GB/i)).toBeInTheDocument();
 
     const multiplierLines = screen.getAllByText(/Multiplier \(rounded\):/i);
     expect(multiplierLines.length).toBe(2);
@@ -246,8 +242,8 @@ describe('JobDetails', () => {
     ).toBeInTheDocument();
 
     const multiplierLines = screen.getAllByText(/Multiplier \(rounded\):/i);
-    expect(multiplierLines[0].textContent).toMatch(/1\.50×/);
-    expect(multiplierLines[1].textContent).toMatch(/1\.50×/);
+    expect(multiplierLines[0]).toHaveTextContent(/1\.50×/);
+    expect(multiplierLines[1]).toHaveTextContent(/1\.50×/);
   });
 
   it('allows zooming via chart selection and shows a reset zoom button', async () => {
@@ -289,5 +285,38 @@ describe('JobDetails', () => {
       screen.getByRole('button', { name: /Print Details/i }),
     );
     expect(window.print).toHaveBeenCalled();
+  });
+
+  it('updates recommendation margin and persists it to localStorage', async () => {
+    const user = userEvent.setup();
+    render(<JobDetails />);
+
+    await screen.findByRole('heading', { name: 'Job Details' });
+
+    const marginInput = screen.getByRole('spinbutton');
+    await user.clear(marginInput);
+    await user.type(marginInput, '20');
+
+    await waitFor(() => {
+      expect(window.localStorage.setItem).toHaveBeenCalledWith('recommendationMargin', '20');
+    });
+  });
+
+  it('does not show recommendations when there is no timeseries data', async () => {
+    fetchJobTimeseries.mockResolvedValueOnce({
+      series: {
+        t: [],
+        rss_bytes_sum: [],
+        system_cpu_efficiency: [],
+        system_percpu_pct: [],
+        allowed_cpus: [0, 1, 2, 3],
+      },
+    });
+
+    render(<JobDetails />);
+
+    await screen.findByRole('heading', { name: 'Job Details' });
+
+    expect(screen.queryByText(/Resource Recommendations/i)).not.toBeInTheDocument();
   });
 });

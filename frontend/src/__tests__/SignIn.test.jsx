@@ -49,7 +49,7 @@ describe('SignIn', () => {
   });
 
   const fillSignInForm = async (user, username = 'testuser', password = 'TestPass123!') => {
-    await user.type(screen.getByLabelText(/username or email/i), username);
+    await user.type(screen.getByLabelText(/username/i), username);
     await user.type(screen.getByLabelText(/^password$/i), password);
   };
 
@@ -57,7 +57,7 @@ describe('SignIn', () => {
     render(<SignIn />);
 
     expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/username or email/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /remember me/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
@@ -68,11 +68,10 @@ describe('SignIn', () => {
     const user = userEvent.setup();
     render(<SignIn />);
 
-    await user.type(screen.getByLabelText(/username or email/i), '   ');
+    await user.type(screen.getByLabelText(/username/i), '   ');
     await user.type(screen.getByLabelText(/^password$/i), 'pass');
     await user.clear(screen.getByLabelText(/^password$/i));
 
-    // Try to submit - button should be disabled since fields are effectively empty
     const submitButton = screen.getByRole('button', { name: /^sign in$/i });
     expect(submitButton).toBeDisabled();
     expect(mockSignIn.create).not.toHaveBeenCalled();
@@ -82,12 +81,12 @@ describe('SignIn', () => {
     const user = userEvent.setup();
     render(<SignIn />);
 
-    await user.type(screen.getByLabelText(/username or email/i), 'ab');
+    await user.type(screen.getByLabelText(/username/i), 'ab');
     await user.type(screen.getByLabelText(/^password$/i), 'password123');
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Must be a valid username or email')).toBeInTheDocument();
+      expect(screen.getByText(/Must be a valid username/i)).toBeInTheDocument();
     });
     expect(mockSignIn.create).not.toHaveBeenCalled();
   });
@@ -145,11 +144,11 @@ describe('SignIn', () => {
 
     expect(passwordInput).toHaveAttribute('type', 'password');
 
-    const showButton = screen.getByRole('button', { name: /show/i });
+    const showButton = screen.getAllByRole('button', { name: /show/i })[0];
     await user.click(showButton);
 
     expect(passwordInput).toHaveAttribute('type', 'text');
-    expect(screen.getByRole('button', { name: /hide/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /hide/i })[0]).toBeInTheDocument();
   });
 
   it('toggles remember me checkbox', async () => {
@@ -186,7 +185,13 @@ describe('SignIn', () => {
 
   it('shows submitting state during sign in', async () => {
     mockSignIn.create.mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve({ status: 'complete', createdSessionId: 'sess_123' }), 100))
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve({ status: 'complete', createdSessionId: 'sess_123' }),
+            100
+          )
+        )
     );
     const user = userEvent.setup();
     render(<SignIn />);
@@ -197,7 +202,7 @@ describe('SignIn', () => {
     expect(screen.getByRole('button', { name: /signing in\.\.\./i })).toBeInTheDocument();
   });
 
-  it('accepts email as username', async () => {
+  it('rejects email as username', async () => {
     const user = userEvent.setup();
     render(<SignIn />);
 
@@ -205,14 +210,11 @@ describe('SignIn', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     await waitFor(() => {
-      expect(mockSignIn.create).toHaveBeenCalledWith({
-        identifier: 'test@example.com',
-        password: 'Password123',
-      });
+      expect(screen.getByText(/Must be a valid username/i)).toBeInTheDocument();
     });
+    expect(mockSignIn.create).not.toHaveBeenCalled();
   });
 
-  // Forgot Password Tests
   it('expands forgot password section', async () => {
     const user = userEvent.setup();
     render(<SignIn />);
@@ -263,7 +265,6 @@ describe('SignIn', () => {
     const user = userEvent.setup();
     render(<SignIn />);
 
-    // Start reset flow
     await user.click(screen.getByText(/forgot password\?/i));
     await user.type(screen.getByPlaceholderText(/enter your email/i), 'test@example.com');
     await user.click(screen.getByRole('button', { name: /send reset code/i }));
@@ -272,7 +273,6 @@ describe('SignIn', () => {
       expect(screen.getByPlaceholderText(/enter code/i)).toBeInTheDocument();
     });
 
-    // Complete reset
     await user.type(screen.getByPlaceholderText(/enter code/i), '123456');
     await user.type(screen.getByPlaceholderText(/new password/i), 'NewPassword123!');
     await user.click(screen.getByRole('button', { name: /reset password/i }));
@@ -296,7 +296,6 @@ describe('SignIn', () => {
     const user = userEvent.setup();
     render(<SignIn />);
 
-    // Start reset flow
     await user.click(screen.getByText(/forgot password\?/i));
     await user.type(screen.getByPlaceholderText(/enter your email/i), 'test@example.com');
     await user.click(screen.getByRole('button', { name: /send reset code/i }));
@@ -305,7 +304,6 @@ describe('SignIn', () => {
       expect(screen.getByPlaceholderText(/enter code/i)).toBeInTheDocument();
     });
 
-    // Try with wrong code
     await user.type(screen.getByPlaceholderText(/enter code/i), '000000');
     await user.type(screen.getByPlaceholderText(/new password/i), 'NewPassword123!');
     await user.click(screen.getByRole('button', { name: /reset password/i }));
@@ -323,7 +321,6 @@ describe('SignIn', () => {
     const user = userEvent.setup();
     render(<SignIn />);
 
-    // Start reset flow
     await user.click(screen.getByText(/forgot password\?/i));
     await user.type(screen.getByPlaceholderText(/enter your email/i), 'test@example.com');
     await user.click(screen.getByRole('button', { name: /send reset code/i }));
@@ -332,7 +329,6 @@ describe('SignIn', () => {
       expect(screen.getByPlaceholderText(/enter code/i)).toBeInTheDocument();
     });
 
-    // Try with expired code
     await user.type(screen.getByPlaceholderText(/enter code/i), '123456');
     await user.type(screen.getByPlaceholderText(/new password/i), 'NewPassword123!');
     await user.click(screen.getByRole('button', { name: /reset password/i }));
@@ -350,7 +346,6 @@ describe('SignIn', () => {
     const user = userEvent.setup();
     render(<SignIn />);
 
-    // Start reset flow
     await user.click(screen.getByText(/forgot password\?/i));
     await user.type(screen.getByPlaceholderText(/enter your email/i), 'test@example.com');
     await user.click(screen.getByRole('button', { name: /send reset code/i }));
@@ -359,7 +354,6 @@ describe('SignIn', () => {
       expect(screen.getByPlaceholderText(/enter code/i)).toBeInTheDocument();
     });
 
-    // Complete reset but need 2FA
     await user.type(screen.getByPlaceholderText(/enter code/i), '123456');
     await user.type(screen.getByPlaceholderText(/new password/i), 'NewPassword123!');
     await user.click(screen.getByRole('button', { name: /reset password/i }));
@@ -377,5 +371,30 @@ describe('SignIn', () => {
 
     const sendButton = screen.getByRole('button', { name: /send reset code/i });
     expect(sendButton).toBeDisabled();
+  });
+
+  it('toggles reset password visibility', async () => {
+    mockSignIn.create.mockResolvedValueOnce({ status: 'needs_first_factor' });
+    const user = userEvent.setup();
+    render(<SignIn />);
+
+    await user.click(screen.getByText(/forgot password\?/i));
+    await user.type(screen.getByPlaceholderText(/enter your email/i), 'test@example.com');
+    await user.click(screen.getByRole('button', { name: /send reset code/i }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/enter code/i)).toBeInTheDocument();
+    });
+
+    const resetPasswordInput = screen.getByPlaceholderText(/new password/i);
+    expect(resetPasswordInput).toHaveAttribute('type', 'password');
+
+    const showButtons = screen.getAllByRole('button', { name: /show/i });
+    for (const button of showButtons) {
+      await user.click(button);
+    }
+
+    expect(resetPasswordInput).toHaveAttribute('type', 'text');
+    expect(screen.getAllByRole('button', { name: /hide/i })[0]).toBeInTheDocument();
   });
 });
