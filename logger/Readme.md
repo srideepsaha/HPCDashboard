@@ -108,7 +108,7 @@ Run an MPI job with telemetry streaming:
   --ncpus 2 \
   --mem 2GB \
   --walltime 00:10:00 \
-  --api-base "https://loamy-patentably-yolando.ngrok-free.dev" \
+  --api-base "https://paris-unspurious-matthew.ngrok-free.dev" \
   --api-token "super-long-random-string"
 ```
 
