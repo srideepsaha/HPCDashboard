@@ -357,6 +357,79 @@ export default function Documentation() {
             </div>
           </section>
 
+          {/* Database Cleaner */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Database Cleaner</h2>
+            <p className="text-gray-700 dark:text-gray-300 leading-relaxed mb-4">
+              The dashboard automatically maintains data quality by detecting and cleaning up incomplete job records.
+            </p>
+            <div className="bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 rounded-lg p-5">
+              <ul className="space-y-3 text-gray-700 dark:text-gray-300">
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span><strong>Automatic cleanup:</strong> Jobs that don't receive a final completion record (due to network issues or stream interruptions) are automatically detected and marked as incomplete.</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span><strong>Grace period:</strong> The system waits until a job exceeds its booked runtime plus 10 minutes before marking it as incomplete, giving time for delayed completion records to arrive.</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  <span><strong>Regular scanning:</strong> The cleaner runs once at startup and then every 10 seconds by default, ensuring stuck jobs are promptly identified.</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  <span><strong>Configurable:</strong> The cleanup interval and grace period can be adjusted in the backend configuration if needed for your environment.</span>
+                </li>
+              </ul>
+            </div>
+          </section>
+
+          {/* Automatic Resource Recommendations */}
+          <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-4">Automatic Resource Recommendations</h2>
+            <p className="text-gray-700 dark:text-gray-300 leading-relaxed mb-4">
+              When viewing job details, the dashboard automatically suggests optimized CPU and memory requests for future runs based on actual usage patterns.
+            </p>
+            <div className="bg-gradient-to-r from-emerald-50 to-cyan-50 dark:from-emerald-900/20 dark:to-cyan-900/20 border border-emerald-200 dark:border-emerald-800 rounded-lg p-5">
+              <ul className="space-y-3 text-gray-700 dark:text-gray-300">
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  <span><strong>Smart sizing:</strong> Recommendations are calculated from your job's peak CPU and memory usage, plus a configurable safety margin (default 10%) to ensure adequate resources.</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                  </svg>
+                  <span><strong>Adjustable safety margin:</strong> You can increase or decrease the safety buffer to match your preferences. Your chosen margin persists across sessions.</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                  <span><strong>Failed job protection:</strong> For jobs that failed, the system never recommends downscaling. Instead, it ensures at least 150% of the previous resources to help resolve the failure.</span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <svg className="w-6 h-6 mt-0.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+                  </svg>
+                  <span><strong>Practical rounding:</strong> CPU recommendations are rounded up to whole cores, and memory to the nearest GB (or MB/KB for allocations under 1 GB), making them ready to use in your job scripts.</span>
+                </li>
+              </ul>
+            </div>
+          </section>
+
           {/* Key Features */}
           <section className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
             <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mb-6">Key Features</h2>
@@ -642,19 +715,11 @@ export default function Documentation() {
               {/* Job Management */}
               <div>
                 <h4 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-red-500"></span>
+                  <span className="w-2 h-2 rounded-full bg-blue-500"></span>
                   Job Management
                 </h4>
                 
                 <div className="space-y-3">
-                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
-                    <div className="flex items-start gap-2 mb-2">
-                      <span className="bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">DELETE</span>
-                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs/&#123;job_id&#125;</code>
-                    </div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[68px]">Delete a job and all its logs</p>
-                  </div>
-                  
                   <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
                     <div className="flex items-start gap-2 mb-2">
                       <span className="bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
