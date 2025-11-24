@@ -654,7 +654,7 @@ describe('DashboardHome', () => {
     expect(img).toBeInTheDocument();
 
     // Simulate error
-    const fallbackDiv = img.nextElementSibling;
+    const fallbackDiv = screen.getByText('JD', { hidden: true });
     expect(fallbackDiv).toHaveClass('hidden');
 
     // Trigger error handler
@@ -725,34 +725,34 @@ describe('DashboardHome', () => {
     });
   });
 
-it('renders job rows with diverse statuses', async () => {
-  api.fetchJobsOverview.mockResolvedValue({
-    items: [
-      { job_id: '1', job_status: 'failed', job_name: 'fail_job' },
-      { job_id: '2', job_status: 'queued', job_name: 'queue_job' },
-      { job_id: '3', job_status: 'unknown', job_name: 'unknown_job' },
-    ]
+  it('renders job rows with diverse statuses', async () => {
+    api.fetchJobsOverview.mockResolvedValue({
+      items: [
+        { job_id: '1', job_status: 'failed', job_name: 'fail_job' },
+        { job_id: '2', job_status: 'queued', job_name: 'queue_job' },
+        { job_id: '3', job_status: 'unknown', job_name: 'unknown_job' },
+      ]
+    });
+
+    render(<DashboardHome />);
+
+    await waitFor(() => {
+      expect(screen.getByText('fail_job')).toBeInTheDocument();
+    });
+
+    // Check for specific classes if possible, or just existence implies render path covered
+    expect(screen.getByText('failed')).toBeInTheDocument();
+    expect(screen.getByText('queued')).toBeInTheDocument();
+    expect(screen.getByText('unknown')).toBeInTheDocument();
   });
 
-  render(<DashboardHome />);
+  it('navigates to documentation page', async () => {
+    const user = userEvent.setup();
+    render(<DashboardHome />);
 
-  await waitFor(() => {
-    expect(screen.getByText('fail_job')).toBeInTheDocument();
+    const docButton = screen.getByRole('button', { name: /view documentation/i });
+    await user.click(docButton);
+
+    expect(window.location.href).toBe('/documentation');
   });
-
-  // Check for specific classes if possible, or just existence implies render path covered
-  expect(screen.getByText('failed')).toBeInTheDocument();
-  expect(screen.getByText('queued')).toBeInTheDocument();
-  expect(screen.getByText('unknown')).toBeInTheDocument();
-});
-
-it('navigates to documentation page', async () => {
-  const user = userEvent.setup();
-  render(<DashboardHome />);
-
-  const docButton = screen.getByRole('button', { name: /view documentation/i });
-  await user.click(docButton);
-
-  expect(window.location.href).toBe('/documentation');
-});
 });
