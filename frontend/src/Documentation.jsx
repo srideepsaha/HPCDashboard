@@ -715,11 +715,19 @@ export default function Documentation() {
               {/* Job Management */}
               <div>
                 <h4 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                  <span className="w-2 h-2 rounded-full bg-red-500"></span>
                   Job Management
                 </h4>
                 
                 <div className="space-y-3">
+                  <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
+                    <div className="flex items-start gap-2 mb-2">
+                      <span className="bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">DELETE</span>
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">/jobs/&#123;job_id&#125;</code>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 ml-[68px]">Delete a job and all its logs</p>
+                  </div>
+                  
                   <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-3">
                     <div className="flex items-start gap-2 mb-2">
                       <span className="bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded font-mono text-xs font-semibold">GET</span>
