@@ -27,26 +27,16 @@ describe('Documentation', () => {
     expect(window.history.back).toHaveBeenCalled();
   });
 
-  it('renders installation manual section', () => {
+  it('renders database cleaner section', () => {
     render(<Documentation />);
-    expect(screen.getByText('Installation Manual')).toBeInTheDocument();
-    expect(screen.getByText('System Requirements and Prerequisites')).toBeInTheDocument();
+    expect(screen.getByText('Database Cleaner')).toBeInTheDocument();
+    expect(screen.getByText(/automatically maintains data quality/i)).toBeInTheDocument();
   });
 
-  it('renders HPC manual section', () => {
+  it('renders automatic resource recommendations section', () => {
     render(<Documentation />);
-    expect(screen.getByText('HPC Manual')).toBeInTheDocument();
-    expect(screen.getByText('Ngrok Installation')).toBeInTheDocument();
-  });
-
-  it('renders database cleaner configuration', () => {
-    render(<Documentation />);
-    expect(screen.getByText('Database Cleaner Configuration')).toBeInTheDocument();
-  });
-
-  it('renders recommendation system configuration', () => {
-    render(<Documentation />);
-    expect(screen.getByText('Recommendation System Configuration')).toBeInTheDocument();
+    expect(screen.getByText('Automatic Resource Recommendations')).toBeInTheDocument();
+    expect(screen.getByText(/suggests optimized CPU and memory requests/i)).toBeInTheDocument();
   });
 
   it('renders backend API reference', () => {
