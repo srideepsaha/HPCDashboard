@@ -1,4 +1,4 @@
-# 🧠 HPC psutil Logging + Ingestion (Gadi / PBS)
+# HPC psutil Logging + Ingestion (Gadi / PBS)
 
 This project provides a **one-command workflow** for running, monitoring, and tracking jobs on NCI Gadi.  
 It wraps PBS job submission, resource logging, optional telemetry streaming, and result summarization into a single tool: **`gadi-app`**.
@@ -7,12 +7,12 @@ It is designed to make HPC usage **simple, observable, and automated** — no ma
 
 ---
 
-# 🚀 Features
+# Features
 
-### ✅ 1. One-command PBS job submission
+### 1. One-command PBS job submission
 `gadi-app` generates a PBS script on the fly, loads modules, activates virtualenvs, compiles C/C++, runs Python, runs MPI, and executes arbitrary shell commands.
 
-### ✅ 2. Automatic psutil resource logging
+### 2. Automatic psutil resource logging
 `new_psutil.py` captures:
 - Per-CPU utilization  
 - Memory usage (RSS/VMS)  
@@ -26,24 +26,24 @@ Outputs:
 - **NDJSON log** per event
 - **Summary JSON** after job completion
 
-### ✅ 3. Optional HTTP ingestion
+### 3. Optional HTTP ingestion
 Use `--api-base` + `--api-token` to stream NDJSON logs to an API endpoint in real time via `tail_ndjson_to_http.py`.
 
-### ✅ 4. MPI support built-in
+### 4. MPI support built-in
 Use MPI commands directly in `--target`:
 
 ```bash
 --target "mpicc -O3 -march=native app.c && mpirun -np \$PBS_NCPUS ./a.out"
 ```
 
-### ✅ 5. Python environment bootstrapping
+### 5. Python environment bootstrapping
 Automatically:
 - Loads a Python module  
 - Creates a virtualenv (if missing)  
 - Installs `pip wheel setuptools`  
 - Installs requirements from `requirements.txt`  
 
-### ✅ 6. PBS resource auto-tracking
+### 6. PBS resource auto-tracking
 In the job:
 - `walltime`
 - `mem`
@@ -53,7 +53,7 @@ In the job:
 - Exit code + reason  
 - Service Units consumed
 
-### ✅ 7. Robust real-time watcher
+### 7. Robust real-time watcher
 After submitting:
 - Follows PBS output  
 - Detects job end  
@@ -64,7 +64,7 @@ No manual `qstat`, no polling loops.
 
 ---
 
-# 📦 Components
+# Components
 
 | File | Description |
 |------|--------------|
@@ -76,7 +76,7 @@ No manual `qstat`, no polling loops.
 
 ---
 
-# ⚙️ Setup on Gadi
+# Setup on Gadi
 
 If you transferred files from **Windows / WinSCP**, convert line endings:
 
@@ -92,7 +92,12 @@ chmod +x ./gadi-app
 
 ---
 
-# ▶️ Example Run Command
+# ▶Example Run Command
+
+To see all available options:
+```bash
+./gadi-app run --help
+```
 
 Run an MPI job with telemetry streaming:
 
@@ -109,7 +114,7 @@ Run an MPI job with telemetry streaming:
 
 ---
 
-# 📊 Output Files Produced
+# Output Files Produced
 
 After the job finishes, you will find:
 
@@ -122,7 +127,7 @@ After the job finishes, you will find:
 
 ---
 
-# 🎯 Typical Workflow
+# Typical Workflow
 
 1. Write your Python, C, C++, or MPI program  
 2. Run it via `gadi-app` instead of `qsub`  
@@ -140,7 +145,7 @@ Everything is automated.
 
 ---
 
-# 🛠 Recommended Use Cases
+# Recommended Use Cases
 
 - MPI jobs needing per-core monitoring  
 - Python jobs requiring psutil instrumentation  
