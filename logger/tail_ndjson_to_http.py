@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-import os, time, json, socket, signal, sys, argparse, re
+import os
+import time 
+import json 
+import socket 
+import signal 
+import sys 
+import argparse 
+import re
 from datetime import datetime, timezone
 import requests
 
@@ -63,7 +70,8 @@ args = p.parse_args()
 
 BASE_URL = os.environ.get("PSUTIL_INGEST_BASE_URL")
 if not BASE_URL and not args.endpoint:
-    print("ERROR: set PSUTIL_INGEST_BASE_URL or pass --endpoint", file=sys.stderr); sys.exit(2)
+    print("ERROR: set PSUTIL_INGEST_BASE_URL or pass --endpoint", file=sys.stderr)
+    sys.exit(2)
 BULK_URL = args.endpoint or (BASE_URL.rstrip("/") + "/ingest/buffer/bulk")
 
 AUTH_TOKEN = os.environ.get("PSUTIL_INGEST_TOKEN")
@@ -75,7 +83,8 @@ if AUTH_TOKEN:
 hostname = socket.gethostname()
 stop = False
 def handle(sig, frm):  # graceful stop on SIGINT/SIGTERM
-    global stop; stop = True
+    global stop
+    stop = True
 signal.signal(signal.SIGINT, handle)
 signal.signal(signal.SIGTERM, handle)
 
@@ -92,7 +101,8 @@ def post_bulk(sess, rows):
             if r.status_code < 300:
                 return True
             if 400 <= r.status_code < 500:
-                sys.stderr.write(f"[tailer] 4xx {r.status_code}: {r.text}\n"); return False
+                sys.stderr.write(f"[tailer] 4xx {r.status_code}: {r.text}\n")
+                return False
             sys.stderr.write(f"[tailer] 5xx {r.status_code}: {r.text}\n")
         except requests.RequestException as e:
             sys.stderr.write(f"[tailer] POST error: {e}; retrying...\n")
@@ -102,7 +112,8 @@ def post_bulk(sess, rows):
 def tail():
     # wait for file to appear
     while not os.path.exists(args.file):
-        if stop: return
+        if stop: 
+            return
         time.sleep(0.2)
 
     f = open(args.file, "r")
@@ -124,8 +135,10 @@ def tail():
 
     while not stop:
         if rotated():
-            try: f.close()
-            except Exception: pass
+            try: 
+                f.close()
+            except Exception: 
+                pass
             # reopen (file may be truncated/rotated)
             while True:
                 try:
@@ -133,7 +146,8 @@ def tail():
                     inode = os.fstat(f.fileno()).st_ino
                     break
                 except FileNotFoundError:
-                    if stop: return
+                    if stop: 
+                        return
                     time.sleep(args.poll_interval)
 
         pos = f.tell()
@@ -176,7 +190,6 @@ def tail():
         # Optional timestamp normalization helper (not required; backend handles ISO/epoch)
         if "t" in obj:
             try:
-                # If it's epoch seconds, keep it; otherwise leave as-is
                 float(obj["t"])
             except Exception:
                 pass
@@ -196,7 +209,7 @@ def tail():
         if "booked_mem_bytes" not in obj and obj.get("booked_mem"):
             obj["booked_mem_bytes"] = parse_mem_to_bytes(obj["booked_mem"])
 
-        # Attach optional provenance if you want
+        # Optional source_name and hostname
         if "source_name" not in obj and args.source_name:
             obj["source_name"] = args.source_name
         if "hostname" not in obj:
