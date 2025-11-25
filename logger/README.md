@@ -104,7 +104,7 @@ Run an MPI job with telemetry streaming:
 ```bash
 ./gadi-app run \
   --load openmpi/4.1.5 \
-  --target 'mpicc -O3 -march=native -o mpi_pi mpi_pi.c && mpirun -np $PBS_NCPUS ./mpi_pi 50000000 50 500' \
+  --target 'mpicc -O3 -march=native -o mpi_pi mpi_pi.c && mpirun -np $PBS_NCPUS ./mpi_pi 50000000 50 700' \
   --ncpus 2 \
   --mem 2GB \
   --walltime 00:10:00 \
