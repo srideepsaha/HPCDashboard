@@ -22,6 +22,8 @@ import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 import { useClerk, useAuth, useUser } from '@clerk/clerk-react';
 
+ const RECENT_JOBS_LIMIT = 4; // Number of recent jobs to display
+
 /**
  * Renders a responsive SVG line chart with a gradient fill.
  * Handles missing data points by treating 0 as "no data" or interpolating.
@@ -461,7 +463,7 @@ export default function DashboardHome() {
       if (tb !== ta) return tb - ta;
       return String(b.id || '').localeCompare(String(a.id || ''));
     });
-    return arr.slice(0, 4); // show the last 4, like before
+    return arr.slice(0, RECENT_JOBS_LIMIT); // show the last 4, like before
   }, []);
 
   const normalizeOverviewJob = React.useCallback((item) => {
@@ -571,7 +573,7 @@ export default function DashboardHome() {
       if (!suppressLoading) setRecentLoading(true);
       setRecentError(null);
       try {
-        const json = await fetchJobsOverview({ page_size: 4, sort_dir: 'desc' });
+        const json = await fetchJobsOverview({ page_size: RECENT_JOBS_LIMIT, sort_dir: 'desc' });
         if (isAborted()) return 0;
         const items = Array.isArray(json?.items) ? json.items : [];
 
@@ -1251,7 +1253,7 @@ export default function DashboardHome() {
         <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-medium">Recent jobs</h3>
-            <span className="text-xs text-gray-500">last 4</span>
+            <span className="text-xs text-gray-500">last {RECENT_JOBS_LIMIT}</span>
           </div>
           <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="grid w-full gap-3 md:grid-cols-3">

@@ -2,7 +2,7 @@ import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
 
 /**
  * Stock-style SVG time series chart (self-sizing, bold during live updates)
- * - Preserves your data prep & scaling logic
+ * - Preserves data prep & scaling logic
  * - Uses a single ResizeObserver to measure width; height = width / ratio
  * - Sets explicit SVG width/height (no CSS scaling)
  * - vectorEffect="non-scaling-stroke" keeps lines/axes bold/consistent
