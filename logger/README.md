@@ -101,6 +101,8 @@ To see all available options:
 
 Run an MPI job with telemetry streaming:
 
+Successful Job
+
 ```bash
 ./gadi-app run \
   --load openmpi/4.1.5 \
@@ -111,6 +113,19 @@ Run an MPI job with telemetry streaming:
   --api-base "https://paris-unspurious-matthew.ngrok-free.dev" \
   --api-token "super-long-random-string"
 ```
+
+Job Failure Due to Low Walltime
+```bash
+./gadi-app run \
+  --load openmpi/4.1.5 \
+  --target 'mpicc -O3 -march=native -o mpi_pi mpi_pi.c && mpirun -np $PBS_NCPUS ./mpi_pi 50000000 50 700' \
+  --ncpus 2 \
+  --mem 2GB \
+  --walltime 00:00:20 \
+  --api-base "https://paris-unspurious-matthew.ngrok-free.dev" \
+  --api-token "super-long-random-string"
+```
+### Note: If walltime is too low(<20 sec), script may not have enought time to publish the job_start line and telemetry will not work.
 
 ---
 
