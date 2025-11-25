@@ -127,8 +127,7 @@ export function openSSE(
           const parsed = JSON.parse(dataStr);
           onMessage && onMessage(parsed, { event: eventName, id: pendingId || null });
         } catch {
-          // Non-JSON payloads are ignored for your current usage.
-          // If you later send non-JSON events, expose another callback or pass raw string.
+          // Non-JSON payloads are ignored for current usage.
         }
         dataLines = [];
         eventName = "message";
@@ -185,7 +184,7 @@ export function openSSE(
                 pendingId = value || ""; // empty is valid and clears Last-Event-ID
                 break;
               case "retry":
-                // Optional: you could adapt backoff based on server hint
+                // Optional: can add backoff logic here
                 break;
               default:
                 // ignore unknown fields
@@ -214,7 +213,7 @@ export function openSSE(
   // Kick off initial connection (async), but return a sync handle now.
   connect(0);
 
-    // NEW: Reconnect automatically when tab becomes visible again
+    // Reconnect automatically when tab becomes visible again
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && !aborted) {

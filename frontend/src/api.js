@@ -1,7 +1,7 @@
 // src/api.js
 import { openSSE } from "./sse";
 
-// Simple API helper. With your nginx proxy, base = "/api".
+// Simple API helper. With the nginx proxy, base = "/api".
 const RAW_BASE = process.env.REACT_APP_API_BASE_URL || "/api";
 // normalize once: remove trailing slashes
 export const API_BASE = String(RAW_BASE).replace(/\/+$/, "");

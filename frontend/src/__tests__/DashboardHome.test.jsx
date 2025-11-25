@@ -1,4 +1,4 @@
-/* eslint-disable testing-library/no-wait-for-multiple-assertions */
+/* eslint-disable testing-library/no-wait-for-multiple-assertions, testing-library/no-node-access */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -275,7 +275,6 @@ describe('DashboardHome', () => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
     });
 
-    // eslint-disable-next-line testing-library/no-node-access
     const jobRow = screen.getByText('test_job_1').closest('tr');
     await user.click(jobRow);
 
@@ -374,7 +373,6 @@ describe('DashboardHome', () => {
       expect(screen.getByText('Job 123.gadi-pbs completed')).toBeInTheDocument();
     });
 
-    // eslint-disable-next-line testing-library/no-node-access
     const notification = screen.getByText('Job 123.gadi-pbs completed').closest('button');
     await user.click(notification);
 
@@ -534,17 +532,7 @@ describe('DashboardHome', () => {
       onMessageCallback(event);
     });
 
-    // Check if badge count increased (it starts at 2 from mockNotifications)
-    // We can't easily check the internal state, but we can check if the badge text updates
-    // However, the badge count is derived from notifications usually.
-    // The code says: setBadgeCount((prev) => prev + 1);
-    // Initial badge was 2 (from 2 unread notifications). So it should become 3.
-    // But wait, refreshNotifications is also called.
-    // Let's just check if the badge is present and maybe we can infer.
-    // Actually, easier to check if notification was triggered if supported.
-    // But Notification API is not mocked in jsdom by default.
-
-    // Let's check if it called refreshNotifications
+    // Check if it called refreshNotifications
     expect(api.fetchUserNotifications).toHaveBeenCalled();
   });
 
@@ -672,7 +660,6 @@ describe('DashboardHome', () => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
     });
 
-    // eslint-disable-next-line testing-library/no-node-access
     const jobRow = screen.getByText('test_job_1').closest('tr');
     jobRow.focus();
     await user.keyboard('{Enter}');

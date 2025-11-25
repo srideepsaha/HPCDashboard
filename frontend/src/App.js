@@ -13,8 +13,6 @@ import { useAuth, useUser } from '@clerk/clerk-react';
 import { API_BASE } from './api';
 
 /* ------------------- AuthReady wrapper ------------------- */
-// src/App.js (replace your current AuthReady with this)
-
 function AuthReady({ children, revalidateOnTabVisible = true }) {
   // Clerk readiness (sync gate #1)
   const { isLoaded: userLoaded, isSignedIn } = useUser();

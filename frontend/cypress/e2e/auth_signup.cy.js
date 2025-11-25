@@ -15,7 +15,7 @@ describe('Sign Up form basic behavior', () => {
     const email = `cypress+${unique}@${emailDomain}`;
     const username = shortUsername();
 
-    // Fill the form (IDs match your SignUp.jsx)
+    // Fill the form 
     cy.get('#firstName').type('Test');
     cy.get('#lastName').type('User');
     cy.get('#username').type(username);

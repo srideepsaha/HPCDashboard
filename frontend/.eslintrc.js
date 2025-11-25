@@ -13,7 +13,6 @@ module.exports = {
     {
       files: ['cypress/**/*.{js,jsx,ts,tsx}'],
       env: { browser: true, mocha: true },
-      // No plugin needed; declare globals directly to avoid peer-dep issues
       globals: {
         cy: 'readonly',
         Cypress: 'readonly',

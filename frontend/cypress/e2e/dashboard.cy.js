@@ -35,7 +35,6 @@ describe('Dashboard home', () => {
   });
 
   it('shows greeting and KPI cards', () => {
-    // Looser checks so copy tweaks don’t break tests
     cy.contains(/welcome|hello|dashboard/i, { timeout: 15000 }).should('be.visible');
     cy.contains(/total jobs/i).should('exist');
     cy.contains(/active jobs/i).should('exist');
@@ -59,7 +58,6 @@ describe('Dashboard home', () => {
 
       // We expect at least one of those states
       if (!hasJobsTable && !hasEmptyState) {
-        // Be helpful in the failure message
         throw new Error(
           'Expected either a jobs table or an empty state message, but neither was found.'
         );
@@ -67,7 +65,7 @@ describe('Dashboard home', () => {
 
       if (hasJobsTable) {
         // Only assert filters if the list/table is visible
-        // Prefer stable data attributes if you add them; otherwise use relaxed selectors:
+        // Prefer stable data attributes; otherwise use relaxed selectors:
         const searchId = $body.find('input[placeholder*="Job ID"]').length
           ? 'input[placeholder*="Job ID"]'
           : $body.find('input[placeholder*="Search"]').length
@@ -81,7 +79,7 @@ describe('Dashboard home', () => {
         if (searchId) cy.get(searchId).should('be.visible');
         if (searchName) cy.get(searchName).should('be.visible');
 
-        // Also check a header cell or column label exists
+        // Check a header cell or column label exists
         if ($body.find('table').length) {
           cy.contains(/job id|project|queue/i).should('exist');
         }

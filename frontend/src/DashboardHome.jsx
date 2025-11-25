@@ -316,7 +316,7 @@ export default function DashboardHome() {
         avgCpuEfficiency: numberOrNull(data?.avg_cpu_efficiency),
         avgMemoryUtilized: numberOrNull(data?.avg_memory_utilized),
       });
-      // NEW: if backend says we have terminal jobs, enable charts now
+      // If backend says we have terminal jobs, enable charts now
       if (Number(data?.total_jobs) > 0) {
         setChartsEnabled(true);
       }
@@ -375,8 +375,8 @@ export default function DashboardHome() {
   // Live job store so SSE patches can merge into the same rows the table renders
   const jobsByIdRef = React.useRef(new Map());
 
-  const overviewCloseRef = React.useRef(null);   // expose a safe closer
-  const isConnectedRef = React.useRef(false);    // truthy across BFCache
+  const overviewCloseRef = React.useRef(null);   
+  const isConnectedRef = React.useRef(false);   
 
   const prevRowsJsonRef = React.useRef('[]');
 
@@ -637,7 +637,7 @@ export default function DashboardHome() {
           refreshNotifications({ preserveBadge: true }).catch(() => { });
         })
         .catch(() => {
-          // if you want, restore badge on error:
+          // outdated: restore badge on error:
           // setBadgeCount((prev) => Math.max(prev, 1));
         });
     }
@@ -790,7 +790,7 @@ export default function DashboardHome() {
             // refresh list from backend, but don't override the badge we just set
             refreshNotifications({ preserveBadge: true }).catch(() => { });
 
-            // OPTIONAL: browser Notification API (you already had this)
+            // OPTIONAL: browser Notification API
             if (typeof window !== 'undefined' && 'Notification' in window) {
               const jobId = card?.job_id || card?.jobid;
               const message =

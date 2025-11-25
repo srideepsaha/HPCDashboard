@@ -1,4 +1,7 @@
-/* eslint-disable testing-library/no-wait-for-multiple-assertions */
+/* eslint-disable
+  testing-library/no-wait-for-multiple-assertions,
+  testing-library/no-node-access
+*/
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -59,9 +62,7 @@ describe('SubmitJobModal', () => {
     render(<SubmitJobModal isOpen={true} onClose={mockOnClose} onSuccess={mockOnSuccess} />);
 
     // The backdrop is the first div with bg-black/50 class
-    // eslint-disable-next-line testing-library/no-node-access
     const modalContainer = document.querySelector('.fixed.inset-0.z-50');
-    // eslint-disable-next-line testing-library/no-node-access
     const backdrop = modalContainer.querySelector('.absolute.inset-0.bg-black\\/50');
 
     await user.click(backdrop);
@@ -304,7 +305,6 @@ describe('SubmitJobModal', () => {
     render(<SubmitJobModal isOpen={true} onClose={mockOnClose} onSuccess={mockOnSuccess} />);
 
     const file = new File(['{"job_id": "123"}'], 'dragged.json', { type: 'application/json' });
-    // eslint-disable-next-line testing-library/no-node-access
     const dropZone = screen.getByText(/drag\/drop json or ndjson/i).closest('div');
 
     const dragEnterEvent = new Event('dragenter', { bubbles: true });

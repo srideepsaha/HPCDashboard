@@ -9,11 +9,6 @@ beforeEach(() => {
   cy.clearLocalStorage();
 });
 
-// frontend/cypress/support/e2e.js
-
-// already importing commands in this file? keep that import at top
-// import './commands';
-
 Cypress.on('uncaught:exception', (err) => {
   // Ignore SSE/network aborts or React teardown timing
   if (/BodyStreamBuffer was aborted|network.*aborted|cancelled/i.test(err.message)) {

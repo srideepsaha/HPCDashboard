@@ -475,7 +475,7 @@ export default function JobDetails() {
         ) {
           const endRowRaw = {
             event: 'job_end',
-            t: summary.last_end.t ?? null,                // needs backend change #1
+            t: summary.last_end.t ?? null,                
             su_actual: summary.last_end.su_actual,
             exit_status: summary.last_end.exit_status,
             exit_reason: summary.last_end.exit_reason,
@@ -788,7 +788,7 @@ export default function JobDetails() {
               <span>Queue: <span className="text-gray-900 dark:text-white">{jobData.queue}</span></span>
               <span>Job: <span className="text-gray-900 dark:text-white">{jobData.job_name}</span></span>
               <span>Project: <span className="text-gray-900 dark:text-white">{jobData.project}</span></span>
-              {/* NEW: Service Units from last job_end */}
+              {/* Service Units from last job_end */}
               <span>Service Units: <span className="text-gray-900 dark:text-white">{suActual != null ? suActual.toFixed(3) : '—'}</span></span>
             </div>
 
@@ -842,7 +842,7 @@ export default function JobDetails() {
             </div>
           </div>
 
-          {/* NEW: Job status banner from last job_end */}
+          {/* Job status banner from last job_end */}
           {lastEnd && (
             <div className={`rounded-lg p-4 ${isSuccess ? 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-200' : 'bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-200'}`}>
               <div className="flex items-start gap-3">

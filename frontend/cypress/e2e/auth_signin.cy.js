@@ -11,7 +11,7 @@ describe('Clerk Sign In flow', () => {
 
     // Visiting triggers those calls
     cy.wait(['@clerkDevBrowser', '@clerkEnv', '@clerkClient'], { timeout: 20000 });
-    cy.waitForClerk(); // your custom promise gate (window.Clerk.loaded)
+    cy.waitForClerk(); // custom promise gate (window.Clerk.loaded)
   };
 
   it('signs in with username and reaches the dashboard (if username env is configured)', function () {

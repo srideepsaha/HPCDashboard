@@ -1,6 +1,6 @@
 import React from 'react';
 import { useSignUp, useClerk, useAuth } from '@clerk/clerk-react';
-// keep if you want to ping your backend after signup
+// keep only to ping backend after signup
 // import { postSignup } from './authApi';
 
 /**
@@ -131,14 +131,14 @@ export default function SignUp() {
           console.warn('Signup backend ping failed:', e);
         }
 
-        // OPTIONAL: tell your backend you have a new user
+        // OPTIONAL: tell backend there is a have a new user
         // await postSignup({ firstName, lastName, username, email });
 
         window.location.href = '/dashboard';
         return;
       }
 
-      // If not complete, your Clerk instance may still require extra steps
+      // If not complete, Clerk instance may still require extra steps
       setServerMessage({
         type: 'error',
         text: 'Additional verification is required in your Clerk settings.',

@@ -9,9 +9,6 @@ import { ClerkProvider } from '@clerk/clerk-react';
 const pk = process.env.REACT_APP_CLERK_PUBLISHABLE_KEY;
 if (!pk) {
   // Fail early in dev if the key is missing
-  // (CRA injects it at build time via Docker build args)
-  // You can remove this check if you prefer silent failure.
-  // eslint-disable-next-line no-throw-literal
   throw new Error('Missing REACT_APP_CLERK_PUBLISHABLE_KEY');
 }
 
@@ -20,12 +17,11 @@ root.render(
   <React.StrictMode>
     <ClerkProvider
       publishableKey={pk}
-      // Use new redirect props (afterSignIn/afterSignUp are deprecated)
       signInUrl="/signin"
       signUpUrl="/signup"
       // Always send users to dashboard after auth
       forceRedirectUrl="/dashboard"
-      // If you prefer fallback (only when no redirect_url present), use:
+      // If fallback is preferred, use this:
       // fallbackRedirectUrl="/dashboard"
     >
       <App />

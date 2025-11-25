@@ -82,7 +82,7 @@ describe('Job details page', () => {
 
       cy.location('pathname', { timeout: 15000 }).should('match', /\/job\/.+/);
 
-      // Assertions from your JobDetails.jsx
+      // Assertions from JobDetails.jsx
       cy.contains(/job details/i, { timeout: 10000 }).should('be.visible');
       cy.contains(/performance metrics/i).should('be.visible');
       cy.contains(/overall averages/i).should('be.visible');

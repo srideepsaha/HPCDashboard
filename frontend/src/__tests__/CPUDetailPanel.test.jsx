@@ -1,3 +1,4 @@
+/* eslint-disable testing-library/no-container, testing-library/no-node-access */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import CPUDetailPanel from '../components/CPUDetailPanel';
@@ -48,7 +49,6 @@ describe('CPUDetailPanel', () => {
     render(<CPUDetailPanel {...props} />);
 
     // Overall efficiency: 85 / 100 = 85%
-    // Use getAllByText since it appears twice (overall and per-CPU)
     const efficiencyTexts = screen.getAllByText('85.0%');
     expect(efficiencyTexts[0].className).toContain('text-green-600');
   });
@@ -113,7 +113,6 @@ describe('CPUDetailPanel', () => {
     const { container } = render(<CPUDetailPanel {...defaultProps} />);
 
     // Check that progress bars are rendered for each CPU
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     const progressBars = container.querySelectorAll('.absolute.left-0.h-full');
     expect(progressBars.length).toBe(defaultProps.systemPercpuPct.length);
   });
@@ -134,7 +133,6 @@ describe('CPUDetailPanel', () => {
   it('renders progress bars with correct widths', () => {
     const { container } = render(<CPUDetailPanel {...defaultProps} />);
 
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     const progressBars = container.querySelectorAll('.absolute.left-0.h-full');
 
     // Check that bars exist (one for each CPU)
@@ -151,7 +149,6 @@ describe('CPUDetailPanel', () => {
 
     const { container } = render(<CPUDetailPanel {...props} />);
 
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     const progressBars = container.querySelectorAll('.absolute.left-0.h-full');
 
     // First bar (80%) should be green
@@ -168,7 +165,6 @@ describe('CPUDetailPanel', () => {
     const { container } = render(<CPUDetailPanel {...defaultProps} />);
 
     // Tree usage indicators are rendered as thin white lines
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     const treeIndicators = container.querySelectorAll('.absolute.h-full.w-0\\.5');
     expect(treeIndicators.length).toBeGreaterThan(0);
   });
@@ -183,7 +179,6 @@ describe('CPUDetailPanel', () => {
 
     // Tree indicators with 0 usage should not be rendered
     // Component only renders when treeUsage > 0
-    // eslint-disable-next-line testing-library/no-container
     expect(container).toBeInTheDocument();
   });
 
