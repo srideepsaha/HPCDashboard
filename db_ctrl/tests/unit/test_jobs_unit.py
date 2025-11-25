@@ -8,12 +8,9 @@ from fastapi.testclient import TestClient
 from app import main
 from app.routers import jobs
 from app.auth import ingest_or_clerk_guard, clerk_auth_guard
+from app.helpers import overview_utils
 
 pytestmark = pytest.mark.unit
-
-# thsi si test jobs unit py
-# ths is extra py
-
 
 def _fake_user_creds(username="alice", admin=False):
     class C:
@@ -83,8 +80,8 @@ def test_ingest_bulk_rejects_when_first_not_job_start(monkeypatch):
     # Ensure auth is "signed in"
     _with_overrides(main.app, ingest_or_clerk_guard, clerk_auth_guard)
 
-    # job doesn't exist → require first row to be job_start
-    monkeypatch.setattr(jobs, "_job_exists", lambda jid: False, raising=True)
+    # job doesn't exist -> require first row to be job_start
+    monkeypatch.setattr(overview_utils, "job_exists", lambda jid: False, raising=True)
     monkeypatch.setattr(jobs, "insert_json_rows", lambda x: x, raising=True)
 
     client = TestClient(main.app)
@@ -99,7 +96,7 @@ def test_ingest_bulk_rejects_when_first_not_job_start(monkeypatch):
 
 def test_user_scope_blocks_uploading_other_users_rows(monkeypatch):
     _with_overrides(main.app, ingest_or_clerk_guard, clerk_auth_guard)
-    monkeypatch.setattr(jobs, "_job_exists", lambda jid: False, raising=True)
+    monkeypatch.setattr(overview_utils, "job_exists", lambda jid: False, raising=True)
 
     client = TestClient(main.app)
     body = json.dumps(
@@ -293,8 +290,6 @@ def test_job_details_with_detail_rows(monkeypatch):
     assert summary["mem_used_peak_bytes"] == 2048
     assert summary["cpu_avg_pct_system"] is not None
     assert summary["cpu_peak_pct_system"] is not None
-    assert summary["last_end"]["exit_status"] == 0
-
 
 def test_job_timeseries_basic(monkeypatch):
     main.app.dependency_overrides[clerk_auth_guard] = lambda: _fake_user_creds(

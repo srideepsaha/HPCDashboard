@@ -4,19 +4,15 @@ from starlette.requests import Request
 from fastapi import HTTPException
 
 from app import auth
-from app.auth import (
-    _identity,
+from app.security.auth_utils import (
+    identity,
     _is_admin,
-    _fastapi_to_httpx_request,
-    _get_clerk_secret_key,
-    _reason_text,
+    fastapi_to_httpx_request,
+    get_clerk_secret_key,
+    reason_text
 )
 
 pytestmark = pytest.mark.unit
-
-# THSI IS TETS AUTH UNIT
-# thsi si test auth extar unit
-
 
 def _req(headers=None, cookies=None):
     """
@@ -37,8 +33,7 @@ def _req(headers=None, cookies=None):
         "app": {},
     }
     req = Request(scope)
-    # Starlette Request doesn't let us mutate cookies directly, but we can
-    # simulate cookie headers here for _fastapi_to_httpx_request.
+    # Starlette Request doesn't let us mutate cookies directly, but we can simulate cookie headers here for fastapi_to_httpx_request.
     if cookies:
         cookie_header = "; ".join(f"{k}={v}" for k, v in cookies.items())
         # Rebuild headers object with cookie header included
@@ -46,11 +41,11 @@ def _req(headers=None, cookies=None):
     return req
 
 
-def test_identity_and_is_admin():
-    assert _identity({"username": "alice"}) == "alice"
-    assert _identity({"sub": "u_1"}) == "u_1"
-    assert _identity({"email": "a@b"}) == "a@b"
-    assert _identity({}) == ""
+def testidentity_and_is_admin():
+    assert identity({"username": "alice"}) == "alice"
+    assert identity({"sub": "u_1"}) == "u_1"
+    assert identity({"email": "a@b"}) == "a@b"
+    assert identity({}) == ""
 
     # ADMIN_USERS list contains "ss5270" by default; verify behavior
     assert _is_admin({"username": "ss5270"}) is True
@@ -101,22 +96,22 @@ def test_is_admin_public_metadata_flag():
     assert _is_admin(decoded) is True
 
 
-def test_get_clerk_secret_key_missing_env(monkeypatch):
+def testget_clerk_secret_key_missing_env(monkeypatch):
     monkeypatch.delenv("CLERK_SECRET_KEY", raising=False)
     with pytest.raises(HTTPException) as exc:
-        _get_clerk_secret_key()
+        get_clerk_secret_key()
     assert exc.value.status_code == 500
     assert "CLERK_SECRET_KEY is not set" in exc.value.detail
 
 
-def test_get_clerk_secret_key_present(monkeypatch):
+def testget_clerk_secret_key_present(monkeypatch):
     monkeypatch.setenv("CLERK_SECRET_KEY", "sk_test_123")
-    assert _get_clerk_secret_key() == "sk_test_123"
+    assert get_clerk_secret_key() == "sk_test_123"
 
 
-def test_fastapi_to_httpx_request_copies_method_url_headers_and_cookies():
+def testfastapi_to_httpx_request_copies_method_url_headers_and_cookies():
     request = _req(headers={"X-Test": "123"}, cookies={"__session": "abc"})
-    httpx_req = _fastapi_to_httpx_request(request)
+    httpx_req = fastapi_to_httpx_request(request)
 
     assert httpx_req.method == "GET"
     assert str(httpx_req.url).endswith("/")
@@ -125,7 +120,7 @@ def test_fastapi_to_httpx_request_copies_method_url_headers_and_cookies():
     assert "__session=abc" in httpx_req.headers["cookie"]
 
 
-def test_reason_text_prefers_value_over_name():
+def testreason_text_prefers_value_over_name():
     class EnumLike:
         def __init__(self):
             self.value = "some_value"
@@ -135,10 +130,10 @@ def test_reason_text_prefers_value_over_name():
         def __init__(self):
             self.reason = EnumLike()
 
-    assert _reason_text(State()) == "some_value"
+    assert reason_text(State()) == "some_value"
 
 
-def test_reason_text_uses_name_when_no_value():
+def testreason_text_uses_name_when_no_value():
     class EnumLike:
         def __init__(self):
             self.name = "ONLY_NAME"
@@ -147,15 +142,15 @@ def test_reason_text_uses_name_when_no_value():
         def __init__(self):
             self.reason = EnumLike()
 
-    assert _reason_text(State()) == "ONLY_NAME"
+    assert reason_text(State()) == "ONLY_NAME"
 
 
-def test_reason_text_falls_back_to_str():
+def testreason_text_falls_back_to_str():
     class State:
         def __init__(self):
             self.reason = 123
 
-    assert _reason_text(State()) == "123"
+    assert reason_text(State()) == "123"
 
 
 @pytest.mark.asyncio
