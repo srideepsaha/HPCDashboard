@@ -36,9 +36,9 @@ This guide focuses on **how to run** the project.
 ## 3. Run with Docker (Recommended)
 
 From the project root:
-
+```bash
    docker compose up --build
-
+```
 The first run may take a few minutes (containers + frontend build).
 
 ### URLs
@@ -70,21 +70,22 @@ If this works, frontend and backend auth wiring is correct.
 ## 5. Useful Docker Commands
 
 Stop services (keep database data):
-
+```bash
    docker compose down
-
+```
 Stop services and wipe database data (clean slate):
-
-   docker compose down --volumes
-
-View live logs:
-
-   docker compose logs -f
-
+```bash
+   docker compose down --volumes --remove-orphans
+```
 Rebuild everything cleanly (e.g. after big code changes):
-
+```bash
    docker compose build --no-cache
    docker compose up
+```
+Rebuild container after modifying frontend code
+```bash
+   docker compose build --no-cache frontend
+```
 
 ---
 
@@ -112,3 +113,14 @@ Rebuild everything cleanly (e.g. after big code changes):
 - Visit `http://localhost:8080` for the UI.
 - Use `http://localhost:5001` (and `/docs`) to inspect the API.
 - Reset the system with `docker compose down --volumes` if the DB gets messy.
+
+---
+
+## 8. Additional Documentation
+
+| Component | Description | Link |
+|----------|-------------|------|
+| Logger | Logging utilities & handlers | [README](./logger/README.md) |
+| Frontend | React UI & build instructions | [README](./frontend/README.md) |
+| Backend | FastAPI service & routes | [README](./db_ctrl/README.md) |
+
