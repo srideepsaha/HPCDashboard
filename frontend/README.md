@@ -1,8 +1,8 @@
-# HPC Demo Frontend
+# HPC Frontend
 
 The frontend for the HPC Resource Dashboard, built with **React**, **Tailwind CSS**, and **Clerk** for authentication. It provides a responsive interface for monitoring job performance, submitting new jobs, and managing user profiles.
 
-## 🛠 Tech Stack
+## Tech Stack
 
 - **Core:** [React 19](https://react.dev/) (via Create React App)
 - **Styling:** [Tailwind CSS 4](https://tailwindcss.com/)
@@ -11,7 +11,7 @@ The frontend for the HPC Resource Dashboard, built with **React**, **Tailwind CS
 - **Testing:** Jest, React Testing Library, Cypress
 - **Build Tool:** React Scripts (Webpack)
 
-## 📂 Project Structure
+## Project Structure
 
 ```
 frontend/
@@ -27,11 +27,12 @@ frontend/
 │   ├── SignIn.jsx       # Login page
 │   ├── SignUp.jsx       # Registration page
 │   └── index.css        # Global styles & Tailwind directives
+|   |__ sse.js           # Live-Stream Configuration
 ├── cypress/             # End-to-end tests
 └── package.json         # Dependencies & scripts
 ```
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -68,7 +69,7 @@ npm run build
 ```
 Output files will be in the `build` folder.
 
-## 🧪 Testing
+## Testing
 
 ### Unit & Integration Tests
 Run unit tests using Jest and React Testing Library:
@@ -93,7 +94,7 @@ npx cypress run
 - `job_details.cy.js`: Job details view and interactions.
 - `landing.cy.js`: Landing page checks.
 
-## 🎨 Styling & Theming
+## Styling & Theming
 
 - **Tailwind CSS** is used for utility-first styling.
 - **Dark Mode** is supported via the `dark` class on the `html` element, managed by the `useTheme` hook.
@@ -101,7 +102,7 @@ npx cypress run
     - `TimeSeriesChart.jsx`: A responsive, "stock-style" SVG chart for performance metrics.
     - `ResourceGauge.jsx`: Circular gauge for CPU/Memory usage.
 
-## 🔌 API Integration
+## API Integration
 
 The frontend communicates with the FastAPI backend via `src/api.js`.
 - **Authentication:** Requests include a Clerk-generated JWT in the `Authorization` header.
@@ -110,10 +111,11 @@ The frontend communicates with the FastAPI backend via `src/api.js`.
     - `GET /api/jobs/:id`: Job details.
     - `POST /api/jobs/upload`: Bulk job upload.
 
-## 🐳 Docker
+## Docker
 
 The frontend is containerized using Nginx for production serving.
 ```bash
 # Build and run with Docker Compose (from root)
-docker compose up --build frontend
+docker compose build --no-cache frontend
+docker compose up --build 
 ```
