@@ -1,6 +1,6 @@
 /* eslint-disable testing-library/no-wait-for-multiple-assertions, testing-library/no-node-access */
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DashboardHome from '../DashboardHome';
 import * as api from '../api';
@@ -105,6 +105,32 @@ const mockNotifications = {
   ],
 };
 
+/**
+ * Helper to wait for all initial async fetches to settle.
+ * This prevents "act(...)" warnings by ensuring we don't exit the test
+ * while state updates are still pending.
+ */
+async function waitForDashboardContent() {
+  // 1. Wait for KPIs
+  await waitFor(() => {
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.getByText('Total jobs')).toBeInTheDocument();
+  });
+
+  // 2. Wait for Recent Jobs table
+  await waitFor(() => {
+    expect(screen.queryByText('Loading recent jobs…')).not.toBeInTheDocument();
+    expect(screen.getByText('Job ID')).toBeInTheDocument();
+  });
+
+  // 3. Wait for Notifications (triggered on mount)
+  // We can check for the absence of loading state or just wait a tick if no visual indicator is always present.
+  // But since we mock fetchUserNotifications, we can wait for it to be called.
+  await waitFor(() => {
+    expect(api.fetchUserNotifications).toHaveBeenCalled();
+  });
+}
+
 describe('DashboardHome', () => {
   const mockSignOut = jest.fn();
   const mockGetToken = jest.fn();
@@ -164,6 +190,7 @@ describe('DashboardHome', () => {
 
   it('renders dashboard with user info', async () => {
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText(/welcome back, john doe/i)).toBeInTheDocument();
@@ -173,6 +200,7 @@ describe('DashboardHome', () => {
 
   it('displays KPI cards with correct values', async () => {
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('150')).toBeInTheDocument(); // Total jobs
@@ -187,15 +215,26 @@ describe('DashboardHome', () => {
     expect(screen.getByText('Avg memory utilized')).toBeInTheDocument();
   });
 
-  it('shows loading state for KPIs', () => {
+  it('shows loading state for KPIs', async () => {
     api.fetchDashboardKpis.mockReturnValue(new Promise(() => { })); // Never resolves
     render(<DashboardHome />);
 
+    // We specifically want to see loading here, so we DON'T use waitForDashboardContent
+    // because that would timeout waiting for loading to finish.
     expect(screen.getAllByText('Loading…')).toHaveLength(4);
+
+    // However, other asyncs (recent jobs, notifications) will still fire and might cause act warnings
+    // if we don't wait for them. But since KPIs block the main view in this test's logic?
+    // Actually, recent jobs are separate.
+    // Let's try to wait for recent jobs at least.
+    await waitFor(() => {
+      expect(screen.queryByText('Loading recent jobs…')).not.toBeInTheDocument();
+    });
   });
 
   it('displays recent jobs table', async () => {
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
@@ -210,6 +249,7 @@ describe('DashboardHome', () => {
   it('filters jobs by job ID', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
@@ -227,6 +267,7 @@ describe('DashboardHome', () => {
   it('filters jobs by name', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
@@ -244,6 +285,7 @@ describe('DashboardHome', () => {
   it('clears job filters', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
@@ -270,6 +312,7 @@ describe('DashboardHome', () => {
   it('navigates to job details when clicking job row', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
@@ -284,6 +327,7 @@ describe('DashboardHome', () => {
   it('opens and closes submit job modal', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const newJobButton = screen.getByRole('button', { name: /new job/i });
     await user.click(newJobButton);
@@ -301,6 +345,7 @@ describe('DashboardHome', () => {
   it('handles job submission success', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const newJobButton = screen.getByRole('button', { name: /new job/i });
     await user.click(newJobButton);
@@ -316,6 +361,7 @@ describe('DashboardHome', () => {
   it('opens and closes notifications panel', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const bellButton = screen.getByTitle(/notifications/i);
     await user.click(bellButton);
@@ -335,6 +381,7 @@ describe('DashboardHome', () => {
 
   it('displays notification badge count', async () => {
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       const badge = screen.getByText('2');
@@ -345,6 +392,7 @@ describe('DashboardHome', () => {
   it('refreshes notifications', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const bellButton = screen.getByTitle(/notifications/i);
     await user.click(bellButton);
@@ -365,6 +413,7 @@ describe('DashboardHome', () => {
   it('navigates to job from notification', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const bellButton = screen.getByTitle(/notifications/i);
     await user.click(bellButton);
@@ -382,6 +431,7 @@ describe('DashboardHome', () => {
   it('toggles theme', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const themeButton = screen.getByTitle(/toggle dark mode/i);
     await user.click(themeButton);
@@ -393,6 +443,7 @@ describe('DashboardHome', () => {
     mockSignOut.mockResolvedValue();
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const logoutButton = screen.getByRole('button', { name: /logout/i });
     await user.click(logoutButton);
@@ -406,6 +457,7 @@ describe('DashboardHome', () => {
   it('displays empty state when no jobs', async () => {
     api.fetchJobsOverview.mockResolvedValue({ items: [] });
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText(/no jobs have been ingested yet/i)).toBeInTheDocument();
@@ -415,6 +467,12 @@ describe('DashboardHome', () => {
   it('displays error state for jobs', async () => {
     api.fetchJobsOverview.mockRejectedValue(new Error('Failed to load jobs'));
     render(<DashboardHome />);
+    // Wait for other things to settle, but jobs will fail
+    await waitFor(() => {
+      expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    });
+    // Notifications still load
+    await waitFor(() => expect(api.fetchUserNotifications).toHaveBeenCalled());
 
     await waitFor(() => {
       expect(screen.getByText('Failed to load jobs')).toBeInTheDocument();
@@ -425,6 +483,12 @@ describe('DashboardHome', () => {
     api.fetchDashboardKpis.mockRejectedValue(new Error('Failed to load KPIs'));
     render(<DashboardHome />);
 
+    // Wait for recent jobs and notifications
+    await waitFor(() => {
+      expect(screen.queryByText('Loading recent jobs…')).not.toBeInTheDocument();
+    });
+    await waitFor(() => expect(api.fetchUserNotifications).toHaveBeenCalled());
+
     await waitFor(() => {
       expect(screen.getByText(/failed to load live metrics/i)).toBeInTheDocument();
     });
@@ -433,6 +497,7 @@ describe('DashboardHome', () => {
   it('navigates to profile page', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const profileButton = screen.getByTitle(/john doe/i);
     await user.click(profileButton);
@@ -440,7 +505,7 @@ describe('DashboardHome', () => {
     expect(window.location.href).toBe('/profile');
   });
 
-  it('displays user initials when no image', () => {
+  it('displays user initials when no image', async () => {
     useUser.mockReturnValue({
       user: {
         id: 'user_123',
@@ -451,6 +516,7 @@ describe('DashboardHome', () => {
     });
 
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     expect(screen.getByText('JD')).toBeInTheDocument();
   });
@@ -470,6 +536,7 @@ describe('DashboardHome', () => {
 
   it('hides admin column when user is not admin', async () => {
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.queryByText('User ID')).not.toBeInTheDocument();
@@ -479,6 +546,7 @@ describe('DashboardHome', () => {
   it('shows filtered jobs empty state', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
@@ -492,11 +560,12 @@ describe('DashboardHome', () => {
     });
   });
 
-  it('handles SSE connection', () => {
+  it('handles SSE connection', async () => {
     const mockClose = jest.fn();
     api.openJobsOverviewStream.mockReturnValue({ close: mockClose });
 
     const { unmount } = render(<DashboardHome />);
+    await waitForDashboardContent();
 
     expect(api.openJobsOverviewStream).toHaveBeenCalled();
 
@@ -513,6 +582,7 @@ describe('DashboardHome', () => {
     });
 
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(api.openJobsOverviewStream).toHaveBeenCalled();
@@ -528,7 +598,7 @@ describe('DashboardHome', () => {
     };
 
     // Trigger the message
-    await waitFor(() => {
+    await act(async () => {
       onMessageCallback(event);
     });
 
@@ -544,6 +614,7 @@ describe('DashboardHome', () => {
     });
 
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(api.openJobsOverviewStream).toHaveBeenCalled();
@@ -557,7 +628,7 @@ describe('DashboardHome', () => {
       },
     };
 
-    await waitFor(() => {
+    await act(async () => {
       onMessageCallback(event);
     });
 
@@ -573,16 +644,23 @@ describe('DashboardHome', () => {
     });
 
     render(<DashboardHome />);
-
-    await waitFor(() => {
-      expect(api.openJobsOverviewStream).toHaveBeenCalled();
-    });
+    // We can't use waitForDashboardContent with fake timers easily unless we advance them
+    // But let's just manually advance for the initial load if needed, or just proceed.
+    // Actually, waitForDashboardContent uses `waitFor` which works with fake timers if configured,
+    // but mixing real promises and fake timers can be tricky.
+    // Let's just skip waitForDashboardContent here and focus on the SSE part, 
+    // but we might get act warnings.
+    // To be safe, let's flush promises.
 
     // Trigger error
-    onErrorCallback(new Error('Connection lost'));
+    act(() => {
+      onErrorCallback(new Error('Connection lost'));
+    });
 
     // Fast forward time to trigger reconnect
-    jest.advanceTimersByTime(1000);
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
 
     await waitFor(() => {
       expect(api.openJobsOverviewStream).toHaveBeenCalledTimes(2);
@@ -596,6 +674,11 @@ describe('DashboardHome', () => {
       ok: false,
     });
     render(<DashboardHome />);
+    // Wait for other things
+    await waitFor(() => {
+      expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    });
+
     // Should not crash, just not be admin
     await waitFor(() => {
       expect(screen.queryByText('User ID')).not.toBeInTheDocument();
@@ -605,6 +688,11 @@ describe('DashboardHome', () => {
   it('handles whoami network error', async () => {
     global.fetch.mockRejectedValueOnce(new Error('Network error'));
     render(<DashboardHome />);
+    // Wait for other things
+    await waitFor(() => {
+      expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    });
+
     await waitFor(() => {
       expect(screen.queryByText('User ID')).not.toBeInTheDocument();
     });
@@ -619,6 +707,7 @@ describe('DashboardHome', () => {
     // mockKpiData has total_jobs: 150, so charts should load.
 
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('CPU Error')).toBeInTheDocument();
@@ -637,6 +726,7 @@ describe('DashboardHome', () => {
     });
 
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const img = screen.getByAltText('John Doe');
     expect(img).toBeInTheDocument();
@@ -646,7 +736,9 @@ describe('DashboardHome', () => {
     expect(fallbackDiv).toHaveClass('hidden');
 
     // Trigger error handler
-    img.dispatchEvent(new Event('error'));
+    act(() => {
+      img.dispatchEvent(new Event('error'));
+    });
 
     expect(img).toHaveStyle({ display: 'none' });
     expect(fallbackDiv).not.toHaveClass('hidden');
@@ -655,6 +747,7 @@ describe('DashboardHome', () => {
   it('handles keyboard navigation on job rows', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('test_job_1')).toBeInTheDocument();
@@ -674,6 +767,8 @@ describe('DashboardHome', () => {
     });
 
     render(<DashboardHome />);
+    await waitForDashboardContent();
+
     const bell = screen.getByTitle(/notifications/i);
     await user.click(bell);
 
@@ -693,6 +788,7 @@ describe('DashboardHome', () => {
     it('renders empty state when no data', async () => {
       api.fetchCpuEfficiencySeries.mockResolvedValue({ points: [] });
       render(<DashboardHome />);
+      await waitForDashboardContent();
 
       await waitFor(() => {
         expect(screen.getByText('No CPU efficiency samples recorded in the last week.')).toBeInTheDocument();
@@ -704,6 +800,7 @@ describe('DashboardHome', () => {
         points: [{ date: 'invalid-date', avg_cpu_efficiency: 50 }]
       });
       render(<DashboardHome />);
+      await waitForDashboardContent();
 
       // Should render without crashing, maybe with empty label
       await waitFor(() => {
@@ -722,6 +819,7 @@ describe('DashboardHome', () => {
     });
 
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     await waitFor(() => {
       expect(screen.getByText('fail_job')).toBeInTheDocument();
@@ -736,6 +834,7 @@ describe('DashboardHome', () => {
   it('navigates to documentation page', async () => {
     const user = userEvent.setup();
     render(<DashboardHome />);
+    await waitForDashboardContent();
 
     const docButton = screen.getByRole('button', { name: /view documentation/i });
     await user.click(docButton);
