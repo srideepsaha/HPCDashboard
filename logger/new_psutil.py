@@ -137,10 +137,10 @@ def read_cpuacct_usage_percpu(cpuacct_path: str) -> List[int]:
 
 def allowed_cpus_via_cpuacct_relative(cpuacct_path: str) -> Tuple[Optional[List[int]], Optional[str]]:
     """
-    Try to read cpuset.cpus using the SAME relative cgroup path as cpuacct_path.
+    Trying to read cpuset.cpus using the SAME relative cgroup path as cpuacct_path.
     Returns (cpus, cpuset_path_used).
     """
-    # Try all common mount points for cpuset
+    # Trying all common mount points for cpuset
     cpuset_mounts = (
         "/sys/fs/cgroup/cpuset",
         "/sys/fs/cgroup/cpuset,cpu",
@@ -270,7 +270,6 @@ def main() -> int:
 
     # Compute mem bytes from string once
     booked_mem_bytes = parse_mem_to_bytes(args.booked_mem)
-    booked_mem_gb = (booked_mem_bytes / (1024 ** 3)) if booked_mem_bytes else 0.0
 
     # Discover cpuacct cgroup (hard fail if missing)
     cpuacct_path = find_cpuacct_cgroup_for_self()

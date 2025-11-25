@@ -475,9 +475,9 @@ export default function DashboardHome() {
     if (item.exit_status !== undefined && item.exit_status !== null && String(item.exit_status) !== '') {
       const exit = Number(item.exit_status);
       if (Number.isFinite(exit)) {
-        derivedStatus = (exit === 0) ? 'completed' : 'failed';
+        derivedStatus = (exit === 0) ? 'completed' : 'incomplete';
       } else {
-        derivedStatus = 'failed';
+        derivedStatus = 'incomplete';
       }
     }
 

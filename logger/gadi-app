@@ -25,34 +25,63 @@ usage_root() {
 ${APP_NAME} <command> [options]
 
 A small helper for running jobs on Gadi:
-  - bootstraps a Python venv (if needed)
+  - bootstraps a Python virtual environment (if needed)
   - generates a PBS script
   - submits with qsub
   - optionally streams psutil telemetry to an HTTP endpoint
 
 Commands:
-  run     Submit a PBS job (see "gadi-app run --help" for options)
+  run     Submit a PBS job (see "./${APP_NAME} run --help" for options)
   help    Show this help
 
 Quick examples:
   # Simple Python script (uses default python3/3.11.7 + ~/venvs/py311)
-  ${APP_NAME} run --target job.py
+  ./gadi-app run --target job.py
 
   # MPI job with an existing binary
-  ${APP_NAME} run --target "mpirun -np \$PBS_NCPUS ./mpi_pi 50000000 50 0" --load openmpi/4.1.5
+  ./gadi-app run \
+    --target "mpirun -np \$PBS_NCPUS ./mpi_pi 50000000 50 0" \
+    --load openmpi/4.1.5
 
   # Compile + run C in one go
-  ${APP_NAME} run --target "gcc -O3 app.c -o app && ./app"
+  ./gadi-app run \
+    --target "gcc -O3 app.c -o app && ./app"
 
-Run "${APP_NAME} run --help" for detailed run options and more examples.
+Help:
+  ./gadi-app help
+  ./gadi-app --help
+  ./gadi-app run --help
+
+Run "./${APP_NAME} run --help" for detailed run options and more examples.
 USAGE
 }
 
 usage_run() {
   cat <<'USAGE'
-Usage: gadi-app run [options]
+Usage: ./gadi-app run [options]
 
-Overview:
+Quick option summary:
+  --target FILE|COMMAND   What to run (required)
+  --ncpus N               CPUs to request (default: 4)
+  --mem SIZE              Memory (default: 4GB)
+  --walltime HH:MM:SS     Walltime (default: 00:10:00)
+  --py-mod MODULE         Python module (default: python3/3.11.7)
+  --load MODULE           Load extra module(s)
+  --venv PATH             Virtualenv path (default: ~/venvs/py311)
+  --reqs FILE             Requirements file (default: requirements.txt)
+  --project P             PBS project (default: nf33)
+  --queue Q               PBS queue (default: normal)
+  --jobfs SIZE            Jobfs size (default: 100MB)
+  --storage STR           PBS storage flags (default: gdata/nf33+scratch/nf33)
+  --name NAME             Job name override
+  --api-base URL          Telemetry ingestion API base (requires --api-token)
+  --api-token TOKEN       Telemetry auth token (required with --api-base)
+  --interval SECONDS      Telemetry sampling interval (default: 0.5)
+
+-----------------------------------------------------------------------
+Overview
+-----------------------------------------------------------------------
+
   Wraps your program or shell command in a PBS job on Gadi.
   You can either:
     * point at a file (job.py, job.sh, prog.c, prog.cpp, script.sh), OR
@@ -78,10 +107,15 @@ Required:
         "mpirun -np 8 ./a.out"
         "mpicc -O3 mpi_pi.c -o mpi_pi && mpirun -np $PBS_NCPUS ./mpi_pi"
 
-Python / modules:
+-----------------------------------------------------------------------
+Python / modules
+-----------------------------------------------------------------------
+
   --py-mod <module>
       Python module to load first (default: python3/3.11.7)
-      Examples: python3/3.11.7, conda/analysis3-25.09
+      Examples:
+        python3/3.11.7
+        conda/analysis3-25.09
 
   --load <module>
       Load an extra module (repeatable).
@@ -98,7 +132,10 @@ Python / modules:
       Pip requirements file (default: requirements.txt).
       If the file exists, 'pip install -r <file>' is run in the venv.
 
-PBS resources:
+-----------------------------------------------------------------------
+PBS resources
+-----------------------------------------------------------------------
+
   --project <P>      PBS project (default: nf33)
   --queue <Q>        PBS queue (default: normal)
   --ncpus <N>        PBS ncpus (default: 4)
@@ -108,57 +145,70 @@ PBS resources:
   --storage <STR>    PBS storage (default: gdata/nf33+scratch/nf33)
   --name <JOBNAME>   PBS job name (default: derived from target or "job")
 
-Telemetry (optional):
-  --api-base <URL>
-      If set, psutil telemetry events (NDJSON) are sent to this ingest API base.
-      Example: --api-base "https://example.ngrok-free.app"
+-----------------------------------------------------------------------
+Telemetry (optional)
+-----------------------------------------------------------------------
 
-  --api-token <TOKEN>
-      If set, this token is included in telemetry HTTP requests (e.g. bearer token).
+  Remote telemetry (HTTP):
 
-  --interval <SECONDS>
-      Sampling interval for psutil telemetry (default: 0.5).
+    --api-base <URL>
+        Enable streaming psutil telemetry to this HTTP endpoint.
+        Must be used together with --api-token.
+        Example:
+          --api-base "https://example.ngrok-free.app"
 
-  If --api-base is NOT set, telemetry is written locally to "psutil_<JOBID>.log"
-  in the submission directory, and a "job_end" event is appended when the job
-  finishes (based on PBS output and Service Units).
+    --api-token <TOKEN>
+        Authentication token for telemetry HTTP requests (e.g. bearer token).
+        Required whenever --api-base is supplied.
+        Example:
+          --api-token "super-long-random-string"
 
----------------------------------------------------------
+    --interval <SECONDS>
+        Sampling interval for psutil telemetry (default: 0.5).
+
+  Local telemetry (no --api-base provided):
+
+    If --api-base is NOT set, telemetry is written locally to:
+      psutil_<JOBID>.log
+    in the submission directory, and a "job_end" event is appended when the job
+    finishes (based on PBS output and Service Units).
+
+-----------------------------------------------------------------------
 Common patterns / examples
----------------------------------------------------------
+-----------------------------------------------------------------------
 
 1) Simple Python script
-    gadi-app run --target job.py
+    ./gadi-app run --target job.py
 
 2) Python with extra modules loaded (e.g. NetCDF + HDF5)
-    gadi-app run \
+    ./gadi-app run \
       --target convert.py \
       --load netcdf/4.9.2 \
       --load hdf5/1.14.3 \
       --ncpus 4 --mem 8GB --walltime 01:00:00
 
 3) MPI job with a precompiled binary
-    gadi-app run \
+    ./gadi-app run \
       --target "mpirun -np $PBS_NCPUS ./mpi_pi 50000000 50 0" \
       --load openmpi/4.1.5 \
       --ncpus 8 --mem 8GB --walltime 00:30:00
 
 4) MPI job that compiles C then runs (single source file)
-    gadi-app run \
+    ./gadi-app run \
       --target "mpicc -O3 -march=native mpi_pi.c -o mpi_pi && mpirun -np $PBS_NCPUS ./mpi_pi 50000000 50 0" \
       --load openmpi/4.1.5 \
       --ncpus 8 --mem 8GB --walltime 00:30:00
 
 5) Python MPI job using mpi4py
     # mpi_pi.py uses mpi4py inside
-    gadi-app run \
+    ./gadi-app run \
       --target "mpirun -np $PBS_NCPUS python -u mpi_pi.py 50000000 50 0" \
       --load openmpi/4.1.5 \
       --ncpus 4 --mem 8GB --walltime 00:20:00
 
 6) Dask/xarray job (single-node LocalCluster, using conda/analysis3)
     # job_tests.py creates a Dask LocalCluster and writes a Zarr store
-    gadi-app run \
+    ./gadi-app run \
       --target job_tests.py \
       --py-mod conda/analysis3-25.09 \
       --ncpus 8 --mem 32GB --walltime 02:00:00 \
@@ -166,12 +216,14 @@ Common patterns / examples
 
 7) C or C++ file letting gadi-app auto-compile
     # Uses gcc/g++ on the compute node:
-    gadi-app run --target app.c
-    gadi-app run --target solver.cpp
+    ./gadi-app run --target app.c
+    ./gadi-app run --target solver.cpp
 
 8) Shell script with multiple steps
     # myjob.sh can do anything: modules, mpirun, preprocessing, etc.
-    gadi-app run --target myjob.sh --ncpus 4 --mem 8GB --walltime 01:00:00
+    ./gadi-app run \
+      --target myjob.sh \
+      --ncpus 4 --mem 8GB --walltime 01:00:00
 
 Notes:
   * If your target is a file, keep it in the current directory when calling gadi-app.
@@ -310,6 +362,12 @@ run_cmd() {
   done
 
   [[ -n "$JOB_TARGET" ]] || { echo "ERROR: --target is required"; usage_run; exit 2; }
+
+  # ---- Telemetry validation ----
+  if [[ -n "$API_BASE" && -z "$TOKEN" ]]; then
+    echo "ERROR: --api-base requires --api-token"
+    exit 2
+  fi
 
   if [[ -z "$JOB_NAME" ]]; then
     if [[ -e "$JOB_TARGET" ]]; then

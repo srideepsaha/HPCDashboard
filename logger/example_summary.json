@@ -1,43 +1,43 @@
 {
   "user_id": "ss5270",
-  "job_id": "153755198.gadi-pbs",
+  "job_id": "155274678.gadi-pbs",
   "queue": "normal-exec",
-  "job_name": "job",
+  "job_name": "tesmpi",
   "project": "nf33",
-  "t_start": "2025-10-31T09:33:08+1100",
-  "t_end": "2025-10-31T09:33:53+1100",
-  "duration_sec": 44.63524328917265,
-  "samples": 89,
+  "t_start": "2025-11-25T02:36:52+1100",
+  "t_end": "2025-11-25T02:37:11+1100",
+  "duration_sec": 19.04289777507074,
+  "samples": 38,
   "interval_sec": 0.5,
-  "tree_pid": 2875639,
+  "tree_pid": 4098104,
   "allowed_cpus": [
-    8,
-    32
+    40,
+    46
   ],
   "mode": "cpuacct",
-  "cpuacct_path": "/sys/fs/cgroup/cpuacct/pbspro.service/jobid/153755198.gadi-pbs",
-  "cpuset_path_used": "/sys/fs/cgroup/cpuset/pbspro.service/jobid/153755198.gadi-pbs",
-  "cpu_pct_sum_peak": 142.90835690757723,
-  "rss_bytes_peak": 815714304,
-  "rss_gb_peak": 0.7596931457519531,
+  "cpuacct_path": "/sys/fs/cgroup/cpuacct/pbspro.service/jobid/155274678.gadi-pbs",
+  "cpuset_path_used": "/sys/fs/cgroup/cpuset/pbspro.service/jobid/155274678.gadi-pbs",
+  "cpu_pct_sum_peak": 227.15322799930368,
+  "rss_bytes_peak": 814067712,
+  "rss_gb_peak": 0.7581596374511719,
   "n_procs_peak": 11,
-  "cpu_core_seconds": 37.793869964999985,
-  "avg_cpu_percent_over_run": 84.67270967954552,
+  "cpu_core_seconds": 35.26154525,
+  "avg_cpu_percent_over_run": 185.16900981404868,
   "cpu_core_seconds_by_cpu": [
-    19.756014456999992,
-    18.037855508000007
+    17.849204296000003,
+    17.412340954
   ],
   "tree_avg_cpu_percent_by_cpu": [
-    44.261021115106786,
-    40.41168856443877
+    93.73155549554325,
+    91.43745431850544
   ],
   "tree_percpu_pct_peak": [
-    73.1916009101334,
-    70.61506616203658
+    100.11302316579858,
+    127.31732258250814
   ],
   "system_percpu_pct_peak": [
-    74.00000002235174,
-    70.58823532634334
+    100.0,
+    100.0
   ],
   "booked_walltime": "00:10:00",
   "booked_walltime_sec": 600,
