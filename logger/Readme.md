@@ -1,6 +1,6 @@
 # HPC psutil Logging + Ingestion (Gadi / PBS)
 
-This project provides a **one-command workflow** for running, monitoring, and tracking jobs on NCI Gadi.  
+The HPC Dashboard provides a **one-command workflow** for running, monitoring, and tracking jobs on NCI Gadi.  
 It wraps PBS job submission, resource logging, optional telemetry streaming, and result summarization into a single tool: **`gadi-app`**.
 
 It is designed to make HPC usage **simple, observable, and automated** — no manual qsub scripts, no guessing resource usage, and no lost logs.
