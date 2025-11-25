@@ -5,19 +5,17 @@ import SignIn from './SignIn';
 import DashboardHome from './DashboardHome';
 import Profile from './Profile';
 import JobDetails from './JobDetails';
+import Documentation from './Documentation';
 import './App.css';
 
 import { useClerk, RedirectToSignIn } from '@clerk/clerk-react';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import { API_BASE } from './api';
 
-import JobToasts from './components/JobToasts';
-import { useJobNotifications } from './hooks/useJobNotifications';
-
 /* ------------------- AuthReady wrapper ------------------- */
 // src/App.js (replace your current AuthReady with this)
 
-function AuthReady({ children }) {
+function AuthReady({ children, revalidateOnTabVisible = true }) {
   // Clerk readiness (sync gate #1)
   const { isLoaded: userLoaded, isSignedIn } = useUser();
   const { getToken, isLoaded: authLoaded } = useAuth();
@@ -81,6 +79,8 @@ function AuthReady({ children }) {
 
   // Optional: re-validate when returning to the tab to avoid back/forward token blips
   React.useEffect(() => {
+    if (!revalidateOnTabVisible) return;
+
     const onVisible = () => {
       if (document.visibilityState === "visible" && isSignedIn) {
         validate();
@@ -88,14 +88,12 @@ function AuthReady({ children }) {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [isSignedIn, validate]);
+  }, [isSignedIn, validate, revalidateOnTabVisible]);
 
   // ---- Render gates ----
   // 1) If Clerk not ready yet → spinner (children never mount)
   if (!userLoaded || !authLoaded) {
-    return (
-      <FullScreenSpinner label="Resuming connection…" />
-    );
+    return <FullScreenSpinner label="Resuming connection…" />;
   }
 
   // 2) If not signed in → redirect (children never mount)
@@ -105,9 +103,7 @@ function AuthReady({ children }) {
 
   // 3) Signed in but backend not validated yet → spinner (children never mount)
   if (!validated && !err) {
-    return (
-      <FullScreenSpinner label="Just a moment…" />
-    );
+    return <FullScreenSpinner label="Just a moment…" />;
   }
 
   // 4) Error state → show recovery with retry & signout (children never mount)
@@ -117,7 +113,11 @@ function AuthReady({ children }) {
         message={err}
         onRetry={validate}
         onSignOut={async () => {
-          try { await signOut(); } finally { window.location.href = "/signin"; }
+          try {
+            await signOut();
+          } finally {
+            window.location.href = "/signin";
+          }
         }}
       />
     );
@@ -160,71 +160,11 @@ function ErrorScreen({ message, onRetry, onSignOut }) {
   );
 }
 
-/* ------------------- TestAuthButton ------------------- */
-function TestAuthButton() {
-  const { getToken } = useAuth();
-  const [username, setUsername] = React.useState(null);
-
-  const testAuth = async () => {
-    try {
-      const token = await getToken({ template: 'Authentication', skipCache: true });
-      const res = await fetch(`${API_BASE}/whoami`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      console.log('Backend says:', data);
-      setUsername(data?.claims?.username || null);
-      alert(`Backend says: ${JSON.stringify(data, null, 2)}`);
-    } catch (err) {
-      console.error('Auth test failed:', err);
-      alert('Auth test failed. Check console for details.');
-    }
-  };
-
-  return (
-    <div className="inline-flex flex-col items-center">
-      <button
-        onClick={testAuth}
-        className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md mt-4"
-      >
-        Test Backend Auth
-      </button>
-      {username && (
-        <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
-          DEBUG: Backend sent username <span className="font-medium">{username}</span>
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* ------------------- SignedInUsername ------------------- */
-function SignedInUsername() {
-  const { user } = useUser();
-  if (!user) return null;
-  const name =
-    user.username ||
-    user.fullName ||
-    (user.primaryEmailAddress && user.primaryEmailAddress.emailAddress) ||
-    user.id;
-
-  return (
-    <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
-      Signed in as <span className="font-medium">{name}</span>
-    </p>
-  );
-}
-
 /* ------------------- Main App ------------------- */
 function App() {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const { signOut } = useClerk();
-  const { isLoaded, isSignedIn } = useUser();
-
-  // Always call the hook — conditionally use its data instead
-  const jobNotifications = useJobNotifications();
-  const events = isLoaded && isSignedIn ? jobNotifications.events : [];
-  const dismiss = isLoaded && isSignedIn ? jobNotifications.dismiss : () => {};
+  const { isSignedIn, isLoaded: userLoaded } = useUser();
 
   // Ask for native Notification permission once (optional)
   React.useEffect(() => {
@@ -240,15 +180,13 @@ function App() {
     return (
       <AuthReady>
         <DashboardHome />
-        <JobToasts items={events} onDismiss={dismiss} />
       </AuthReady>
     );
 
   if (path === '/profile')
     return (
-      <AuthReady>
+      <AuthReady revalidateOnTabVisible={false}>
         <Profile />
-        <JobToasts items={events} onDismiss={dismiss} />
       </AuthReady>
     );
 
@@ -256,7 +194,13 @@ function App() {
     return (
       <AuthReady>
         <JobDetails />
-        <JobToasts items={events} onDismiss={dismiss} />
+      </AuthReady>
+    );
+
+  if (path === '/documentation') 
+    return (
+      <AuthReady revalidateOnTabVisible={false}>
+        <Documentation />
       </AuthReady>
     );
 
@@ -288,38 +232,38 @@ function App() {
           </header>
 
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
-            {isSignedIn && (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium border border-gray-300 bg-white text-gray-800 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-800"
-              >
-                Sign Out
-              </button>
+            {/* Wait until Clerk has loaded before showing buttons */}
+            {!userLoaded ? null : (
+              <>
+                {/* When signed in, show Sign Out first */}
+                {isSignedIn && (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60"
+                  >
+                    Sign Out
+                  </button>
+                )}
+
+                {/* Always show Sign Up + Sign In */}
+                <button
+                  type="button"
+                  onClick={handleSignUp}
+                  className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+                >
+                  Sign Up
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60"
+                >
+                  Sign In
+                </button>
+              </>
             )}
-
-            <button
-              type="button"
-              onClick={handleSignUp}
-              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
-            >
-              Sign Up
-            </button>
-            <button
-              type="button"
-              onClick={handleSignIn}
-              className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-700/60"
-            >
-              Sign In
-            </button>
           </div>
-
-          {isSignedIn && (
-            <div className="mt-6 text-center">
-              <TestAuthButton />
-              <SignedInUsername />
-            </div>
-          )}
 
           <footer className="mt-8 text-center">
             <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -328,8 +272,7 @@ function App() {
           </footer>
         </div>
       </section>
-
-      <JobToasts items={events} onDismiss={dismiss} />
+      
     </main>
   );
 }

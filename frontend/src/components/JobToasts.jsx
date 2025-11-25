@@ -1,11 +1,20 @@
 import React from 'react';
 
+/**
+ * JobToasts Component
+ * 
+ * Displays a stack of toast notifications for active jobs.
+ * Features:
+ * - Clickable toasts to navigate to job details.
+ * - Dismissible individual toasts.
+ * - Shows job ID, user, queue, and project info.
+ */
 export default function JobToasts({ items, onDismiss }) {
   return (
     <div className="fixed bottom-4 right-4 z-[100] space-y-2">
       {items.map(ev => {
         const who = ev.user || ev.user_id; // tolerate either shape
-        const q   = ev.queue;
+        const q = ev.queue;
         const proj = ev.project;
         return (
           <div

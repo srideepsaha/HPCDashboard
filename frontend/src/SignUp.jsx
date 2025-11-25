@@ -3,10 +3,17 @@ import { useSignUp, useClerk, useAuth } from '@clerk/clerk-react';
 // keep if you want to ping your backend after signup
 // import { postSignup } from './authApi';
 
+/**
+ * Validates the username format (3-20 chars, alphanumeric + underscore).
+ */
 function validateUsername(value) {
   return /^[a-zA-Z0-9_]{3,20}$/.test(value);
 }
 
+/**
+ * Calculates a simple password strength score.
+ * Returns 'strong', 'okay', or 'weak' based on length and character variety.
+ */
 function getPasswordStrength(value) {
   let score = 0;
   if (value.length >= 8) score += 1;
@@ -18,19 +25,28 @@ function getPasswordStrength(value) {
   return 'weak';
 }
 
+/**
+ * SignUp Component
+ * 
+ * Handles new user registration.
+ * Features:
+ * - Registration form (Name, Username, Email, Password).
+ * - Password strength indicator.
+ * - Redirects to dashboard upon successful registration.
+ */
 export default function SignUp() {
   const { isLoaded, signUp } = useSignUp();
   const { setActive, signOut } = useClerk();
-  const { isSignedIn, getToken } = useAuth(); // added getToken
+  const { isSignedIn, getToken } = useAuth();
 
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
   const [username, setUsername] = React.useState('');
+  const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirm, setShowConfirm] = React.useState(false);
-  const [agree, setAgree] = React.useState(false);
 
   const [errors, setErrors] = React.useState({});
   const [submitting, setSubmitting] = React.useState(false);
@@ -38,13 +54,16 @@ export default function SignUp() {
 
   const strength = getPasswordStrength(password);
 
-  // If already signed in, send them to dashboard (prevents "session already exists")
   React.useEffect(() => {
     if (isSignedIn) {
       window.location.href = '/dashboard';
     }
   }, [isSignedIn]);
 
+  /**
+   * Validates all sign-up form fields.
+   * Populates the `errors` object if validation fails.
+   */
   const validate = () => {
     const newErrors = {};
     if (!firstName.trim()) newErrors.firstName = 'First name is required';
@@ -53,43 +72,53 @@ export default function SignUp() {
     else if (!validateUsername(username))
       newErrors.username =
         'Username must be 3-20 characters, letters, numbers, and underscores only';
+
+    if (!email.trim()) newErrors.email = 'Email is required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      newErrors.email = 'Enter a valid email address';
+
     if (!password) newErrors.password = 'Password is required';
     else if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
       newErrors.password = '8+ chars, with letters and a number';
     }
     if (!confirmPassword) newErrors.confirmPassword = 'Confirm your password';
     else if (password !== confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
-    if (!agree) newErrors.agree = 'You must accept the terms';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
+  /**
+   * Handles the initial sign-up submission.
+   * Creates the user account and activates the session (no email code step).
+   */
   const onSubmit = async (e) => {
     e.preventDefault();
     setServerMessage(null);
     if (!validate()) return;
 
-    if (!isLoaded) {
+    if (!isLoaded || !signUp) {
       setServerMessage({ type: 'error', text: 'Authentication not ready yet, please try again.' });
       return;
     }
 
     setSubmitting(true);
     try {
-      // Create user with username + password and separate first/last name
+      // 1) Create the sign-up with email + username + password
       const result = await signUp.create({
+        emailAddress: email,
         username,
         password,
         firstName,
         lastName,
       });
 
+      // 2) If sign-up is complete, activate the session
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId });
 
-        // NEW: get a token and ping backend
+        // Optional: ping backend with a session token
         try {
-          const token = await getToken({ template: 'Authentication', skipCache: true }); // use your template name
+          const token = await getToken({ template: 'Authentication', skipCache: true });
           if (token) {
             await fetch('/api/auth-test', {
               method: 'GET',
@@ -98,28 +127,27 @@ export default function SignUp() {
             });
           }
         } catch (e) {
-          // non-fatal; backend ping is optional
           // eslint-disable-next-line no-console
           console.warn('Signup backend ping failed:', e);
         }
 
         // OPTIONAL: tell your backend you have a new user
-        // await postSignup({ firstName, lastName, username });
+        // await postSignup({ firstName, lastName, username, email });
 
         window.location.href = '/dashboard';
         return;
       }
 
+      // If not complete, your Clerk instance may still require extra steps
       setServerMessage({
         type: 'error',
-        text: 'Additional verification required. Please complete the next steps.',
+        text: 'Additional verification is required in your Clerk settings.',
       });
     } catch (err) {
       const msg =
         (err?.errors && err.errors.map((e) => e.message).join(' | ')) ||
         err?.message ||
         'Signup failed';
-
       if (msg.toLowerCase().includes('session already exists')) {
         setServerMessage({
           type: 'error',
@@ -138,16 +166,18 @@ export default function SignUp() {
     !firstName ||
     !lastName ||
     !username ||
+    !email ||
     !password ||
-    !confirmPassword ||
-    !agree;
+    !confirmPassword;
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 sm:px-6 lg:px-8 bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
       <section className="w-full max-w-md animate-fade-in">
         <div className="rounded-2xl border border-gray-200/70 bg-white/90 backdrop-blur shadow-xl p-6 sm:p-8 dark:bg-gray-800/80 dark:border-gray-700">
           <header className="mb-6 text-center">
-            <h1 className="text-2xl sm:text-3xl font-semibold">Create your account</h1>
+            <h1 className="text-2xl sm:text-3xl font-semibold">
+              Create your account
+            </h1>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
               Manage your HPC jobs and resources efficiently.
             </p>
@@ -181,6 +211,7 @@ export default function SignUp() {
             </div>
           )}
 
+          {/* Sign-up form */}
           <form onSubmit={onSubmit} className="space-y-4" noValidate>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -198,7 +229,9 @@ export default function SignUp() {
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                 />
-                {errors.firstName && <p className="mt-1 text-xs text-red-600">{errors.firstName}</p>}
+                {errors.firstName && (
+                  <p className="mt-1 text-xs text-red-600">{errors.firstName}</p>
+                )}
               </div>
 
               <div>
@@ -216,7 +249,9 @@ export default function SignUp() {
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
                 />
-                {errors.lastName && <p className="mt-1 text-xs text-red-600">{errors.lastName}</p>}
+                {errors.lastName && (
+                  <p className="mt-1 text-xs text-red-600">{errors.lastName}</p>
+                )}
               </div>
             </div>
 
@@ -243,7 +278,29 @@ export default function SignUp() {
                     }));
                 }}
               />
-              {errors.username && <p className="mt-1 text-xs text-red-600">{errors.username}</p>}
+              {errors.username && (
+                <p className="mt-1 text-xs text-red-600">{errors.username}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium">
+                Email
+              </label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                className={`mt-1 w-full rounded-lg border px-3 py-2 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
+                  errors.email ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                }`}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              {errors.email && (
+                <p className="mt-1 text-xs text-red-600">{errors.email}</p>
+              )}
             </div>
 
             <div>
@@ -286,7 +343,9 @@ export default function SignUp() {
                   {strength}
                 </span>
               </div>
-              {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password}</p>}
+              {errors.password && (
+                <p className="mt-1 text-xs text-red-600">{errors.password}</p>
+              )}
             </div>
 
             <div>
@@ -300,7 +359,9 @@ export default function SignUp() {
                   type={showConfirm ? 'text' : 'password'}
                   autoComplete="new-password"
                   className={`w-full rounded-lg border px-3 py-2 pr-24 bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-900 dark:text-gray-100 ${
-                    errors.confirmPassword ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                    errors.confirmPassword
+                      ? 'border-red-500'
+                      : 'border-gray-300 dark:border-gray-700'
                   }`}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -320,29 +381,6 @@ export default function SignUp() {
               )}
             </div>
 
-            <div className="pt-2">
-              <label className="inline-flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 dark:border-gray-700"
-                  checked={agree}
-                  onChange={(e) => setAgree(e.target.checked)}
-                />
-                <span>
-                  I agree to the{' '}
-                  <a className="underline hover:text-blue-600" href="#">
-                    Terms
-                  </a>{' '}
-                  and{' '}
-                  <a className="underline hover:text-blue-600" href="#">
-                    Privacy Policy
-                  </a>
-                  .
-                </span>
-              </label>
-              {errors.agree && <p className="mt-1 text-xs text-red-600">{errors.agree}</p>}
-            </div>
-
             <button
               type="submit"
               disabled={disabled}
@@ -353,7 +391,6 @@ export default function SignUp() {
               {submitting ? 'Creating...' : 'Create account'}
             </button>
 
-            {/* Helper when already signed in */}
             {isSignedIn && (
               <div className="mt-4 text-center text-sm">
                 Already signed in.{' '}

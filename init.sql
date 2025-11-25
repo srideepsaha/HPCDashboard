@@ -723,3 +723,43 @@ SELECT
 FROM hpc_job j
 JOIN hpc_user u ON u.uid = j.uid
 JOIN hpc_psutil_log pl ON pl.jid = j.jid;
+
+-------------------------------------------
+-- Database Cleaner
+-------------------------------------------
+CREATE OR REPLACE FUNCTION mark_overdue_jobs_incomplete(
+    p_extra_grace INTERVAL DEFAULT '10 minutes'  -- extra buffer after walltime
+)
+RETURNS void AS
+$$
+WITH overdue AS (
+    SELECT
+        j.jid,
+        j.job_id,
+        j.start_t,
+        j.booked_walltime_sec,
+        -- when the job *should* have finished
+        j.start_t + make_interval(secs => j.booked_walltime_sec) AS expected_end
+    FROM hpc_job j
+    WHERE j.status = 'active'
+      AND j.start_t IS NOT NULL
+      -- now is later than (start + walltime + grace)
+      AND NOW() > (
+          j.start_t
+          + make_interval(secs => j.booked_walltime_sec)
+          + p_extra_grace
+      )
+)
+UPDATE hpc_job j
+SET
+    status       = 'incomplete',
+    end_t        = COALESCE(j.end_t, o.expected_end),
+    exit_status  = COALESCE(j.exit_status, 99),
+    exit_reason  = COALESCE(
+        j.exit_reason,
+        'Auto-marked incomplete: exceeded booked walltime without job_end'
+    ),
+    last_modify_on = NOW()
+FROM overdue o
+WHERE j.jid = o.jid;
+$$ LANGUAGE sql;

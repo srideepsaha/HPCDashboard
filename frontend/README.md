@@ -1,70 +1,119 @@
-# Getting Started with Create React App
+# HPC Demo Frontend
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+The frontend for the HPC Resource Dashboard, built with **React**, **Tailwind CSS**, and **Clerk** for authentication. It provides a responsive interface for monitoring job performance, submitting new jobs, and managing user profiles.
 
-## Available Scripts
+## 🛠 Tech Stack
 
-In the project directory, you can run:
+- **Core:** [React 19](https://react.dev/) (via Create React App)
+- **Styling:** [Tailwind CSS 4](https://tailwindcss.com/)
+- **Authentication:** [Clerk](https://clerk.com/)
+- **Charts:** Custom SVG components & Recharts
+- **Testing:** Jest, React Testing Library, Cypress
+- **Build Tool:** React Scripts (Webpack)
 
-### `npm start`
+## 📂 Project Structure
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```
+frontend/
+├── public/              # Static assets
+├── src/
+│   ├── components/      # Reusable UI components (Charts, Tables, Modals)
+│   ├── hooks/           # Custom React hooks (useTheme, etc.)
+│   ├── utils/           # Helper functions (formatting, parsing)
+│   ├── api.js           # Backend API integration
+│   ├── DashboardHome.jsx # Main dashboard view
+│   ├── JobDetails.jsx   # Detailed job view
+│   ├── Profile.jsx      # User profile & settings
+│   ├── SignIn.jsx       # Login page
+│   ├── SignUp.jsx       # Registration page
+│   └── index.css        # Global styles & Tailwind directives
+├── cypress/             # End-to-end tests
+└── package.json         # Dependencies & scripts
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## 🚀 Getting Started
 
-### `npm test`
+### Prerequisites
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+- Node.js (v16+)
+- npm or yarn
 
-### `npm run build`
+### Installation
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+1.  **Install dependencies:**
+    ```bash
+    npm install
+    ```
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+2.  **Environment Setup:**
+    Create a `.env` file in the `frontend` directory (or use the existing one) with your Clerk publishable key:
+    ```env
+    REACT_APP_CLERK_PUBLISHABLE_KEY=pk_test_...
+    REACT_APP_API_BASE_URL=http://localhost:5001
+    ```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+### Running Locally
 
-### `npm run eject`
+Start the development server:
+```bash
+npm start
+```
+The app will run at [http://localhost:3000](http://localhost:3000).
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+### Building for Production
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+Create a production build:
+```bash
+npm run build
+```
+Output files will be in the `build` folder.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+## 🧪 Testing
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+### Unit & Integration Tests
+Run unit tests using Jest and React Testing Library:
+```bash
+npm test
+```
 
-## Learn More
+### End-to-End (E2E) Tests
+Run E2E tests using Cypress:
+```bash
+# Open Cypress interactive runner
+npx cypress open
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+# Run tests headlessly
+npx cypress run
+```
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+**Key Test Specs:**
+- `auth_signin.cy.js`: Sign-in flow verification.
+- `auth_signup.cy.js`: Sign-up flow verification.
+- `dashboard.cy.js`: Dashboard rendering and KPI verification.
+- `job_details.cy.js`: Job details view and interactions.
+- `landing.cy.js`: Landing page checks.
 
-### Code Splitting
+## 🎨 Styling & Theming
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+- **Tailwind CSS** is used for utility-first styling.
+- **Dark Mode** is supported via the `dark` class on the `html` element, managed by the `useTheme` hook.
+- **Custom Components:**
+    - `TimeSeriesChart.jsx`: A responsive, "stock-style" SVG chart for performance metrics.
+    - `ResourceGauge.jsx`: Circular gauge for CPU/Memory usage.
 
-### Analyzing the Bundle Size
+## 🔌 API Integration
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+The frontend communicates with the FastAPI backend via `src/api.js`.
+- **Authentication:** Requests include a Clerk-generated JWT in the `Authorization` header.
+- **Endpoints:**
+    - `GET /api/jobs/overview`: Dashboard KPIs.
+    - `GET /api/jobs/:id`: Job details.
+    - `POST /api/jobs/upload`: Bulk job upload.
 
-### Making a Progressive Web App
+## 🐳 Docker
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+The frontend is containerized using Nginx for production serving.
+```bash
+# Build and run with Docker Compose (from root)
+docker compose up --build frontend
+```

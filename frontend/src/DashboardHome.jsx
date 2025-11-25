@@ -1,6 +1,14 @@
+/**
+ * DashboardHome Component
+ * 
+ * The main landing page for authenticated users. Displays:
+ * - Key Performance Indicators (KPIs) for jobs (Total, Active, Efficiency, Memory).
+ * - Interactive charts for CPU Efficiency and Memory Utilization over time.
+ * - A list of recent jobs with status and resource usage.
+ * - Real-time updates via Server-Sent Events (SSE).
+ */
 import React from 'react';
 import {
-  postJobsBulkArray,
   fetchJobsOverview,
   fetchDashboardKpis,
   fetchCpuEfficiencySeries,
@@ -8,14 +16,16 @@ import {
   fetchUserNotifications,
   API_BASE,
   openJobsOverviewStream,
+  markNotificationsRead,
 } from './api';
 import SubmitJobModal from './SubmitJobModal';
 import { useTheme } from './hooks/useTheme';
 import { useClerk, useAuth, useUser } from '@clerk/clerk-react';
 
-// Mock user and data
-const mockUser = { name: 'Sam Green', initials: 'SG', lastLogin: 'Oct 1, 2025' };
-
+/**
+ * Renders a responsive SVG line chart with a gradient fill.
+ * Handles missing data points by treating 0 as "no data" or interpolating.
+ */
 function MetricLineChart({
   points,
   loading,
@@ -39,6 +49,7 @@ function MetricLineChart({
   const innerH = height - margin.top - margin.bottom;
   const yTicks = [0, 20, 40, 60, 80, 100];
 
+  // weekday labels
   const labels = data.map((d) => {
     try {
       return new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' });
@@ -46,29 +57,36 @@ function MetricLineChart({
       return '';
     }
   });
+
   const rawValues = data.map((d) => {
-    const val = d ? d[valueKey] : null;
-    return typeof val === 'number' ? val : null;
+    if (!d) return null;
+    const n = Number(d[valueKey]);
+    if (!Number.isFinite(n)) return null;
+
+    // Treat 0 as “no data”, not as a real 0% sample
+    if (n === 0) return null;
+
+    return n;
   });
-  const hasData = rawValues.some((v) => typeof v === 'number');
 
-  const sanitizedValues = [];
-  for (let i = 0; i < rawValues.length; i += 1) {
-    const current = rawValues[i];
-    sanitizedValues.push(typeof current === 'number' ? current : (i > 0 ? sanitizedValues[i - 1] : 0));
-  }
+  const hasRealData = rawValues.some((v) => Number.isFinite(v));
 
-  const stepX = sanitizedValues.length > 1 ? innerW / (sanitizedValues.length - 1) : innerW;
+  // line goes to real value or 0 if missing
+  const lineValues = rawValues.map((v) => (Number.isFinite(v) ? v : 0));
+
+  const stepX = data.length > 1 ? innerW / (data.length - 1) : innerW;
   const x = (i) => margin.left + i * stepX;
   const y = (v) => margin.top + (innerH - (v / max) * innerH);
-  const polylinePoints = sanitizedValues.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+
+  const polylinePoints = hasRealData
+    ? lineValues.map((v, i) => `${x(i)},${y(v)}`).join(' ')
+    : '';
 
   const formatValue =
     typeof valueFormatter === 'function'
       ? valueFormatter
       : (v) => `${Number(v).toFixed(1)}%`;
 
-  // Always render axes + title. Only draw series when hasData === true.
   return (
     <div className="relative w-full h-40">
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
@@ -80,55 +98,133 @@ function MetricLineChart({
           </linearGradient>
         </defs>
 
+        {/* grid + axes */}
         {yTicks.map((t) => (
           <g key={t}>
-            <line x1={margin.left} y1={y(t)} x2={width - margin.right} y2={y(t)} stroke="currentColor" className="opacity-10" />
-            <text x={margin.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" className="fill-current text-[10px] opacity-70">{t}</text>
+            <line
+              x1={margin.left}
+              y1={y(t)}
+              x2={width - margin.right}
+              y2={y(t)}
+              stroke="currentColor"
+              className="opacity-10"
+            />
+            <text
+              x={margin.left - 8}
+              y={y(t)}
+              textAnchor="end"
+              dominantBaseline="middle"
+              className="fill-current text-[10px] opacity-70"
+            >
+              {t}
+            </text>
           </g>
         ))}
 
-        <line x1={margin.left} y1={height - margin.bottom} x2={width - margin.right} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
-        <line x1={margin.left} y1={margin.top} x2={margin.left} y2={height - margin.bottom} stroke="currentColor" className="opacity-40" />
+        <line
+          x1={margin.left}
+          y1={height - margin.bottom}
+          x2={width - margin.right}
+          y2={height - margin.bottom}
+          stroke="currentColor"
+          className="opacity-40"
+        />
+        <line
+          x1={margin.left}
+          y1={margin.top}
+          x2={margin.left}
+          y2={height - margin.bottom}
+          stroke="currentColor"
+          className="opacity-40"
+        />
 
+        {/* X labels */}
         {labels.map((d, i) => (
-          <text key={`${d}-${i}`} x={x(i)} y={height - margin.bottom + 16} textAnchor="middle" className="fill-current text-[10px] opacity-80">{d}</text>
+          <text
+            key={`${d}-${i}`}
+            x={x(i)}
+            y={height - margin.bottom + 16}
+            textAnchor="middle"
+            className="fill-current text-[10px] opacity-80"
+          >
+            {d}
+          </text>
         ))}
 
-        {hasData && (
-          <>
-            <polyline fill="none" stroke={`url(#${gradientId})`} strokeWidth="2.5" points={polylinePoints} />
-            {sanitizedValues.map((v, i) => (
-              <g key={i}>
-                <circle cx={x(i)} cy={y(v)} r={2.5} fill={dotColor} />
-                {typeof rawValues[i] === 'number' && (
-                  <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="fill-current text-[10px] opacity-80">
-                    {formatValue(rawValues[i])}
-                  </text>
-                )}
-              </g>
-            ))}
-          </>
+        {/* line: real values + zeros */}
+        {hasRealData && (
+          <polyline
+            fill="none"
+            stroke={`url(#${gradientId})`}
+            strokeWidth="2.5"
+            points={polylinePoints}
+          />
         )}
 
-        <text x={width / 2} y={12} textAnchor="middle" className="fill-current text-[11px] opacity-80">
+        {/* dots: blue + label for real samples, tiny gray dot at 0 for "no data" */}
+        {hasRealData &&
+          data.map((_, i) => {
+            const v = rawValues[i];
+            const hasSample = Number.isFinite(v);
+
+            if (hasSample) {
+              return (
+                <g key={i}>
+                  <circle cx={x(i)} cy={y(v)} r={2.5} fill={dotColor} />
+                  <text
+                    x={x(i)}
+                    y={y(v) - 8}
+                    textAnchor="middle"
+                    className="fill-current text-[10px] opacity-80"
+                  >
+                    {formatValue(v)}
+                  </text>
+                </g>
+              );
+            }
+
+            // no data that day -> just a small gray dot on the baseline, no "0.0%" label
+            return (
+              <circle
+                key={i}
+                cx={x(i)}
+                cy={y(0)}
+                r={2}
+                className="fill-gray-300 dark:fill-gray-600"
+              />
+            );
+          })}
+
+        {/* title */}
+        <text
+          x={width / 2}
+          y={12}
+          textAnchor="middle"
+          className="fill-current text-[11px] opacity-80"
+        >
           {chartTitle}
         </text>
       </svg>
 
-      {/* Subtle overlays */}
-      {!hasData && !loading && (
+      {!hasRealData && !loading && (
         <div className="absolute inset-0 flex items-center justify-center text-[11px] text-gray-500 dark:text-gray-400">
           {emptyMessage}
         </div>
       )}
       {loading && (
-        <div className="absolute right-2 top-2 text-[11px] text-gray-400 dark:text-gray-500">Loading…</div>
+        <div className="absolute right-2 top-2 text-[11px] text-gray-400 dark:text-gray-500">
+          Loading…
+        </div>
       )}
     </div>
   );
 }
 
 
+/**
+ * Simple progress bar component.
+ * Renders a gray track with a colored fill based on the percentage value.
+ */
 function ProgressBar({ value, color = 'bg-blue-600' }) {
   const numeric = Number(value);
   const widthPercent = Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : 0;
@@ -147,13 +243,13 @@ export default function DashboardHome() {
   const [isAdmin, setIsAdmin] = React.useState(false);
 
   const firstName = user?.firstName || '';
-  const lastName  = user?.lastName  || '';
+  const lastName = user?.lastName || '';
   const displayName =
     (firstName || lastName)
       ? `${firstName} ${lastName}`.trim()
       : (user?.username ||
-         user?.primaryEmailAddress?.emailAddress ||
-         user?.id);
+        user?.primaryEmailAddress?.emailAddress ||
+        user?.id);
 
   const initials = (firstName || lastName)
     ? `${firstName?.[0] || ''}${lastName?.[0] || ''}`.toUpperCase()
@@ -189,7 +285,6 @@ export default function DashboardHome() {
     };
   }, [getToken]);
 
-  const [isPosting, setIsPosting] = React.useState(false);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const { theme, toggleTheme } = useTheme();
   const { signOut } = useClerk();
@@ -202,6 +297,10 @@ export default function DashboardHome() {
   const [kpiLoading, setKpiLoading] = React.useState(true);
   const [kpiError, setKpiError] = React.useState(null);
 
+  /**
+   * Fetches the latest KPI data (Total Jobs, Active Jobs, Efficiency, Memory).
+   * Updates the `kpiData` state and handles loading/error states.
+   */
   const loadKpis = React.useCallback(async () => {
     setKpiLoading(true);
     setKpiError(null);
@@ -240,6 +339,7 @@ export default function DashboardHome() {
   const [notifications, setNotifications] = React.useState([]);
   const [notificationsLoading, setNotificationsLoading] = React.useState(false);
   const [notificationsError, setNotificationsError] = React.useState(null);
+  const [badgeCount, setBadgeCount] = React.useState(0);
   const [jobFilters, setJobFilters] = React.useState({
     jobId: '',
     name: '',
@@ -319,6 +419,10 @@ export default function DashboardHome() {
   const countedIntoTotalRef = React.useRef(new Set());
 
   // --- Soft chart refresh (no spinner/flicker) ---
+  /**
+   * Refreshes chart data silently without showing a loading spinner.
+   * Used when live updates occur to keep charts in sync.
+   */
   const softRefreshCharts = React.useCallback(async () => {
     try {
       const [cpu, mem] = await Promise.all([
@@ -360,15 +464,6 @@ export default function DashboardHome() {
     return arr.slice(0, 4); // show the last 4, like before
   }, []);
 
-  function asPercent(val) {
-    if (val === null || val === undefined) return null;
-    const num = Number(val);
-    if (!Number.isFinite(num)) return null;
-    const pct = (num > 0 && num <= 1) ? num * 100 : num; // auto-detect ratio 0..1
-    const clamped = Math.max(0, Math.min(100, pct));
-    return Number(clamped.toFixed(1));
-  }
-
   const normalizeOverviewJob = React.useCallback((item) => {
     if (!item || typeof item !== 'object') return null;
 
@@ -380,9 +475,9 @@ export default function DashboardHome() {
     if (item.exit_status !== undefined && item.exit_status !== null && String(item.exit_status) !== '') {
       const exit = Number(item.exit_status);
       if (Number.isFinite(exit)) {
-        derivedStatus = (exit === 0) ? 'completed' : 'failed';
+        derivedStatus = (exit === 0) ? 'completed' : 'incomplete';
       } else {
-        derivedStatus = 'failed';
+        derivedStatus = 'incomplete';
       }
     }
 
@@ -464,6 +559,10 @@ export default function DashboardHome() {
   }, [normalizeOverviewJob]);
 
 
+  /**
+   * Fetches the list of recent jobs for the table.
+   * Can suppress the loading spinner for background refreshes.
+   */
   const refreshRecentJobs = React.useCallback(
     async ({ signal, suppressLoading = false } = {}) => {
       const isAborted = () => Boolean(signal?.aborted);
@@ -493,19 +592,56 @@ export default function DashboardHome() {
     [applyOverviewCard, deriveRowsFromMap],
   );
 
-  const refreshNotifications = React.useCallback(async () => {
-    setNotificationsLoading(true);
-    setNotificationsError(null);
-    try {
-      const data = await fetchUserNotifications({ limit: 20 });
-      const items = Array.isArray(data?.items) ? data.items : [];
-      setNotifications(items);
-    } catch (err) {
-      setNotificationsError(err?.message || 'Failed to load notifications');
-    } finally {
-      setNotificationsLoading(false);
+  /**
+   * Fetches user notifications.
+   * Optionally preserves the unread badge count (e.g., when auto-refreshing).
+   */
+  const refreshNotifications = React.useCallback(
+    async ({ preserveBadge = false } = {}) => {
+      setNotificationsLoading(true);
+      setNotificationsError(null);
+      try {
+        const data = await fetchUserNotifications({ limit: 20 });
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setNotifications(items);
+
+        if (!preserveBadge) {
+          const unread = items.filter((n) => n && n.read === false).length;
+          setBadgeCount(unread);
+        }
+      } catch (err) {
+        setNotificationsError(err?.message || 'Failed to load notifications');
+      } finally {
+        setNotificationsLoading(false);
+      }
+    },
+    [],
+  );
+
+  /**
+   * Toggles the notification dropdown.
+   * Marks notifications as read and clears the badge when opening.
+   */
+  const handleBellClick = () => {
+    const opening = !showNotifications;
+    setShowNotifications(opening);
+
+    if (opening && badgeCount > 0) {
+      // optimistic UI: clear badge right away
+      setBadgeCount(0);
+
+      // tell backend they're read, then refresh list (badge preserved = 0)
+      markNotificationsRead()
+        .then(() => {
+          // pull latest from backend; keep badge as-is
+          refreshNotifications({ preserveBadge: true }).catch(() => { });
+        })
+        .catch(() => {
+          // if you want, restore badge on error:
+          // setBadgeCount((prev) => Math.max(prev, 1));
+        });
     }
-  }, []);
+  };
 
   const handleJobSubmitSuccess = (result) => {
     console.log('Job submitted successfully:', result);
@@ -563,10 +699,10 @@ export default function DashboardHome() {
       }
     };
 
-     if (chartsEnabled) {
-       loadCpu();
-       loadMemory();
-     }
+    if (chartsEnabled) {
+      loadCpu();
+      loadMemory();
+    }
 
     return () => {
       cancelled = true;
@@ -622,8 +758,8 @@ export default function DashboardHome() {
 
           // snap back to server truth for list & KPIs
           await Promise.all([
-            refreshRecentJobs({ suppressLoading: true }).catch(() => {}),
-            loadKpis().catch(() => {}),
+            refreshRecentJobs({ suppressLoading: true }).catch(() => { }),
+            loadKpis().catch(() => { }),
           ]);
 
           // Seed baseline from the current table snapshot
@@ -645,91 +781,119 @@ export default function DashboardHome() {
           applyOverviewCard(card);
           if (!closed) setRowsIfChanged();
 
+          // Live notifications backed by DB
+          const evType = card?.event;
+          if (evType === 'job_start' || evType === 'job_end') {
+            // optimistically bump badge
+            setBadgeCount((prev) => prev + 1);
+
+            // refresh list from backend, but don't override the badge we just set
+            refreshNotifications({ preserveBadge: true }).catch(() => { });
+
+            // OPTIONAL: browser Notification API (you already had this)
+            if (typeof window !== 'undefined' && 'Notification' in window) {
+              const jobId = card?.job_id || card?.jobid;
+              const message =
+                evType === 'job_start'
+                  ? `Job ${jobId} has started and is now running.`
+                  : (Number(card?.exit_status) === 0
+                    ? `Job ${jobId} completed successfully.`
+                    : `Job ${jobId} finished with errors.`);
+              try {
+                if (Notification.permission === 'granted') {
+                  new Notification('HPC job update', { body: message });
+                }
+              } catch {
+                // ignore
+              }
+            }
+          }
+
           try {
             const id = String(card?.job_id || card?.jobid || '');
             if (!id) return;
 
-          // Use smarter inference for frames that don't include job_status
-          const newB = inferBucketFromCard(card);
-          const prevB = lastBucketByIdRef.current.get(id);
+            // Use smarter inference for frames that don't include job_status
+            const newB = inferBucketFromCard(card);
+            const prevB = lastBucketByIdRef.current.get(id);
 
-          // Establish baseline for unseen job ids (first sighting)
-          if (prevB === undefined) {
-            lastBucketByIdRef.current.set(id, newB);
+            // Establish baseline for unseen job ids (first sighting)
+            if (prevB === undefined) {
+              lastBucketByIdRef.current.set(id, newB);
 
-            // If the very first frame we ever see for this job is ACTIVE,
-            // bump activeJobs immediately so the KPI reflects reality even if /jobs or /kpis lag.
-            if (newB === 'active' && !sawActiveRef.current.has(id)) {
+              // If the very first frame we ever see for this job is ACTIVE,
+              // bump activeJobs immediately so the KPI reflects reality even if /jobs or /kpis lag.
+              if (newB === 'active' && !sawActiveRef.current.has(id)) {
+                sawActiveRef.current.add(id);
+                setKpiData(prev => ({
+                  ...prev,
+                  activeJobs: Number(prev.activeJobs || 0) + 1,
+                }));
+              }
+
+              // Cold-start edge case: first frame is already terminal
+              if (isTerminal(newB) && !countedIntoTotalRef.current.has(id)) {
+                countedIntoTotalRef.current.add(id);
+
+                // If we had seen this job active, decrement the local active count
+                if (sawActiveRef.current.has(id)) {
+                  setKpiData(prev => ({
+                    ...prev,
+                    activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
+                  }));
+                }
+
+                // Turn charts on and refresh from backend truth (terminal-only totals)
+                setChartsEnabled(true);
+                loadKpis().catch(() => { });
+                softRefreshCharts();
+              }
+
+              return;
+            }
+
+            const nowTerminal = isTerminal(newB);
+            const wasActive = prevB === 'active';
+
+            // Increment on first sighting of active (prevB may be undefined)
+            if (newB === 'active' && prevB !== 'active') {
               sawActiveRef.current.add(id);
-              setKpiData(prev => ({
+              setKpiData((prev) => ({
                 ...prev,
                 activeJobs: Number(prev.activeJobs || 0) + 1,
               }));
             }
 
-            // Cold-start edge case: first frame is already terminal
-            if (isTerminal(newB) && !countedIntoTotalRef.current.has(id)) {
-              countedIntoTotalRef.current.add(id);
+            // Decrement when leaving active into a non-terminal state
+            if (prevB !== undefined && wasActive && newB !== 'active' && !nowTerminal) {
+              setKpiData((prev) => ({
+                ...prev,
+                activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
+              }));
+            }
 
-              // If we had seen this job active, decrement the local active count
-              if (sawActiveRef.current.has(id)) {
+            // Handle terminal transitions
+            if (prevB !== undefined && nowTerminal && prevB !== newB) {
+              if (!countedIntoTotalRef.current.has(id)) {
+                countedIntoTotalRef.current.add(id);
+              }
+
+              if (wasActive || sawActiveRef.current.has(id)) {
                 setKpiData(prev => ({
                   ...prev,
                   activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
                 }));
               }
 
-              // Turn charts on and refresh from backend truth (terminal-only totals)
+              // Enable charts (if not already) and refresh KPIs/charts from backend
               setChartsEnabled(true);
-              loadKpis().catch(() => {});
+              loadKpis().catch(() => { });
               softRefreshCharts();
             }
 
-            return;
-          }
-
-          const nowTerminal = isTerminal(newB);
-          const wasActive = prevB === 'active';
-
-          // Increment on first sighting of active (prevB may be undefined)
-          if (newB === 'active' && prevB !== 'active') {
-            sawActiveRef.current.add(id);
-            setKpiData((prev) => ({
-              ...prev,
-              activeJobs: Number(prev.activeJobs || 0) + 1,
-            }));
-          }
-
-          // Decrement when leaving active into a non-terminal state
-          if (prevB !== undefined && wasActive && newB !== 'active' && !nowTerminal) {
-            setKpiData((prev) => ({
-              ...prev,
-              activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
-            }));
-          }
-
-          // Handle terminal transitions
-          if (prevB !== undefined && nowTerminal && prevB !== newB) {
-            if (!countedIntoTotalRef.current.has(id)) {
-              countedIntoTotalRef.current.add(id);
+            if (prevB !== newB) {
+              lastBucketByIdRef.current.set(id, newB);
             }
-
-            if (wasActive || sawActiveRef.current.has(id)) {
-              setKpiData(prev => ({
-                ...prev,
-                activeJobs: Math.max(0, Number(prev.activeJobs || 0) - 1),
-              }));
-            }
-
-            // Enable charts (if not already) and refresh KPIs/charts from backend
-            setChartsEnabled(true);
-            loadKpis().catch(() => {});
-            softRefreshCharts();
-          }
-
-          if (prevB !== newB) {
-            lastBucketByIdRef.current.set(id, newB);
-          }
 
           } catch {
             /* ignore per-event issues */
@@ -750,13 +914,6 @@ export default function DashboardHome() {
       // make absolutely sure the next time we see the page we reconnect
       isConnectedRef.current = false;
     };
-
-    window.addEventListener('focus', () => {
-      if (!isConnectedRef.current) {
-        console.info('Window focus — reconnecting live stream');
-        connect();
-      }
-    });
 
     // initial connect
     connect();
@@ -793,7 +950,7 @@ export default function DashboardHome() {
       window.removeEventListener('pagehide', onPageHide);
       cleanupHandle();
     };
-  }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs, loadKpis, softRefreshCharts, inferBucketFromCard]);
+  }, [applyOverviewCard, deriveRowsFromMap, refreshRecentJobs, loadKpis, softRefreshCharts, inferBucketFromCard, refreshNotifications]);
 
 
 
@@ -803,97 +960,9 @@ export default function DashboardHome() {
 
   React.useEffect(() => {
     if (showNotifications) {
-      refreshNotifications().catch(() => { });
+      refreshNotifications({ preserveBadge: true }).catch(() => { });
     }
   }, [showNotifications, refreshNotifications]);
-
-  // Send sample rows: job_start -> logs -> job_end
-  const handleSendSample = async () => {
-    if (isPosting) return;
-    setIsPosting(true);
-    const ingestToken = (sessionStorage.getItem('hpc_ingest_token') || '').trim();
-    if (!ingestToken) {
-      alert('Enter an ingest token in the "New Job" dialog before sending samples.');
-      setIsPosting(false);
-      return;
-    }
-    const rows = [
-      // job_start (REQUIRED)
-      {
-        event: "job_start",
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        queue: "normal-exec",
-        job_name: "mpi_pi",
-        project: "nf33",
-        booked_walltime: "00:10:00",
-        booked_mem: "4294967296b",
-        t: 1759922070.0
-      },
-      // logs
-      {
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        queue: "normal-exec",
-        job_name: "mpi_pi",
-        project: "nf33",
-        t: 1759922070.2453945,
-        allowed_cpus: [36, 37, 38, 39],
-        cpu_pct_sum: 280.513,
-        rss_bytes_sum: 149229568,
-        n_procs: 10,
-        system_percpu_pct: [70.0, 68.0, 71.5, 69.0],
-        tree_percpu_pct: [68.0, 67.5, 70.2, 69.3],
-        system_cpu_efficiency: 280.5
-      },
-      {
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        queue: "normal-exec",
-        job_name: "mpi_pi",
-        project: "nf33",
-        t: 1759922070.747178,
-        allowed_cpus: [36, 37, 38, 39],
-        cpu_pct_sum: 253.988,
-        rss_bytes_sum: 557727744,
-        n_procs: 9,
-        system_percpu_pct: [63.0, 61.0, 65.5, 64.0],
-        tree_percpu_pct: [62.5, 60.2, 64.8, 63.5],
-        system_cpu_efficiency: 254.0
-      },
-      // job_end
-      {
-        event: "job_end",
-        user_id: "ss5270",
-        job_id: "151913322.gadi-pbs",
-        t: 1759922135.0,
-        exit_status: 0,
-        exit_reason: "finished",
-        su_actual: 0.05
-      }
-    ];
-    try {
-      const result = await postJobsBulkArray(rows, ingestToken);
-      console.log("Bulk insert result:", result);
-      alert(`Inserted ${result.inserted} rows into job_insert_buffer`);
-    } catch (err) {
-      console.error(err);
-      alert(`Insert failed: ${err.message}`);
-    } finally {
-      setIsPosting(false);
-    }
-  };
-
-  // quick view jobs
-  const handleViewData = async () => {
-    try {
-      const count = await refreshRecentJobs();
-      alert(`Fetched ${count} job(s).`);
-    } catch (e) {
-      console.error(e);
-      alert('Failed to refresh /api/jobs');
-    }
-  };
 
   const handleLogout = async () => {
     try {
@@ -933,9 +1002,6 @@ export default function DashboardHome() {
     { label: 'Avg memory utilized', value: displayValue(kpiData.avgMemoryUtilized, formatPercent) },
   ];
 
-  const notificationCount = notifications.length;
-  const unreadNotifications = notifications.filter((n) => n && n.read === false).length;
-  const badgeCount = unreadNotifications || notificationCount;
   const notificationBadge = badgeCount > 99 ? '99+' : String(badgeCount);
 
   const formatNotificationTime = (iso) => {
@@ -973,25 +1039,6 @@ export default function DashboardHome() {
               New Job
             </button>
 
-            {/* quick jobs view */}
-            <button
-              onClick={handleViewData}
-              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-              title="GET /api/jobs"
-            >
-              View jobs
-            </button>
-
-            {/* optional: send sample */}
-            <button
-              onClick={handleSendSample}
-              disabled={isPosting}
-              className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600"
-              title="POST sample to /api/ingest/buffer/bulk"
-            >
-              {isPosting ? 'Posting…' : 'Send sample'}
-            </button>
-
             <button onClick={toggleTheme} className="inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600" title="Toggle dark mode">
               {theme === 'dark' ? (
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1014,7 +1061,7 @@ export default function DashboardHome() {
             {/* Notifications Bell */}
             <div className="relative">
               <button
-                onClick={() => setShowNotifications(!showNotifications)}
+                onClick={handleBellClick}
                 className="relative inline-flex items-center px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 transition-colors"
                 title="Notifications"
               >
@@ -1082,11 +1129,6 @@ export default function DashboardHome() {
                       })
                     )}
                   </div>
-                  <div className="p-3 border-t border-gray-200 dark:border-gray-700">
-                    <button className="w-full text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
-                      View all notifications
-                    </button>
-                  </div>
                 </div>
               )}
             </div>
@@ -1121,10 +1163,14 @@ export default function DashboardHome() {
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Welcome */}
-        <section className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-semibold">Welcome back, {displayName}</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-300">Last login: {lastLoginText}</p>
+        <section>
+          <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 sm:p-5 shadow-sm">
+            <h2 className="text-lg sm:text-xl font-semibold">
+              Welcome back, {displayName}
+            </h2>
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+              Last login: {lastLoginText}
+            </p>
           </div>
         </section>
 
@@ -1188,10 +1234,10 @@ export default function DashboardHome() {
                 chartTitle="Memory utilized (%)"
                 gradientId="memoryStroke"
                 gradientStops={[
-                  { offset: '0%', color: '#6ee7b7' },
-                  { offset: '100%', color: '#10b981' },
+                  { offset: '0%', color: '#c084fc' },
+                  { offset: '100%', color: '#9333ea' },
                 ]}
-                dotColor="#059669"
+                dotColor="#9333ea"
                 emptyMessage="No memory utilization samples recorded in the last week."
               />
               {memoryError && !memoryLoading && (
@@ -1239,8 +1285,8 @@ export default function DashboardHome() {
               onClick={clearJobFilters}
               disabled={!filtersActive}
               className={`shrink-0 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${filtersActive
-                  ? 'border-gray-300 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
-                  : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-gray-700/60 dark:bg-gray-800/60 dark:text-gray-500'
+                ? 'border-gray-300 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
+                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 dark:border-gray-700/60 dark:bg-gray-800/60 dark:text-gray-500'
                 }`}
             >
               Clear filters
@@ -1350,7 +1396,7 @@ export default function DashboardHome() {
         <section className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-sm text-gray-600 dark:text-gray-300">Need help getting started?</p>
           <div className="flex gap-3">
-            <button className="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => console.log('View documentation')}>
+            <button className="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => window.location.href = '/documentation'}>
               View documentation
             </button>
           </div>
@@ -1366,4 +1412,3 @@ export default function DashboardHome() {
     </div>
   );
 }
-

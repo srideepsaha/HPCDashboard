@@ -7,18 +7,34 @@ import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
  * - Sets explicit SVG width/height (no CSS scaling)
  * - vectorEffect="non-scaling-stroke" keeps lines/axes bold/consistent
  */
+/**
+ * TimeSeriesChart Component
+ * 
+ * A responsive, interactive SVG line chart for time-series data.
+ * Features:
+ * - Supports multiple metrics with custom colors and fill gradients.
+ * - Interactive tooltip on hover.
+ * - Zoom/Brush functionality to select time ranges.
+ * - Responsive sizing using ResizeObserver.
+ * - "Stock-style" aesthetics with gridlines and axes.
+ */
 export default function TimeSeriesChart({
   data,
   metrics,
-  ratio = 3,           // width:height = 3:1 by default
+  ratio = 3, // width:height = 3:1 by default
   className = '',
   yDomain = null,
-  showLabels = true,   // kept for API compatibility
+  showLabels = true, // kept for API compatibility
+  onTimeRangeSelect,
 }) {
   const [hoverIndex, setHoverIndex] = useState(null);
+  const [brush, setBrush] = useState(null); // { start: number, end: number }
   const svgRef = useRef(null);
   const wrapRef = useRef(null);
   const [chartWidth, setChartWidth] = useState(0); // measured width
+
+  // Brush/zoom state
+  const isBrushing = brush && brush.start !== null && brush.end !== null;
 
   // Measure container width so SVG width/height == viewBox (no scaling skew)
   useLayoutEffect(() => {
@@ -83,6 +99,12 @@ export default function TimeSeriesChart({
     return margin.left + ((t - minTime) / safeTimeRange) * innerWidth;
   };
 
+  const xToTime = (x) => {
+    const clampedX = Math.max(margin.left, Math.min(x, width - margin.right));
+    const ratioX = (clampedX - margin.left) / innerWidth;
+    return minTime + ratioX * safeTimeRange;
+  };
+
   const yScales = {};
   metrics.forEach((metric) => {
     const values = prepared
@@ -97,6 +119,7 @@ export default function TimeSeriesChart({
   });
 
   // ====== Helpers ======
+  /** Formats bytes to human-readable string (B, KB, MB...). */
   const formatBytes = (bytes) => {
     if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
     const k = 1024;
@@ -105,6 +128,7 @@ export default function TimeSeriesChart({
     return `${(bytes / Math.pow(k, i)).toFixed(2)} ${sizes[i]}`;
   };
 
+  /** Formats a value based on the metric's unit (% or bytes). */
   const formatValue = (value, metric) => {
     if (!Number.isFinite(value)) return '—';
     if (metric.unit === '%') return `${value.toFixed(1)}%`;
@@ -115,6 +139,7 @@ export default function TimeSeriesChart({
   const formatTimeLabel = (tSec) =>
     new Date(tSec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+  /** Generates an SVG path string for a smooth curve (Catmull-Rom or similar). */
   const buildSmoothPath = (pts) => {
     if (pts.length === 0) return '';
     if (pts.length === 1) return `M ${pts[0][0]} ${pts[0][1]}`;
@@ -162,8 +187,45 @@ export default function TimeSeriesChart({
     return best;
   };
 
-  const handleMove = (e) => setHoverIndex(getNearestIndexFromEvent(e));
-  const handleLeave = () => setHoverIndex(null);
+  const handleMove = (e) => {
+    if (brush && brush.start !== null) {
+      const x = getSVGX(e);
+      if (x !== null) {
+        setBrush((b) => ({ ...b, end: x }));
+      }
+    } else {
+      setHoverIndex(getNearestIndexFromEvent(e));
+    }
+  };
+
+  const handleLeave = () => {
+    if (!isBrushing) {
+      setHoverIndex(null);
+    }
+  };
+
+  const handleMouseDown = (e) => {
+    const x = getSVGX(e);
+    if (x !== null) {
+      setBrush({ start: x, end: x });
+    }
+  };
+
+  const handleMouseUp = () => {
+    if (isBrushing) {
+      const startX = Math.min(brush.start, brush.end);
+      const endX = Math.max(brush.start, brush.end);
+      if (endX - startX > 10) {
+        // Fire callback if selection is wide enough
+        const t1 = xToTime(startX);
+        const t2 = xToTime(endX);
+        if (onTimeRangeSelect) {
+          onTimeRangeSelect({ min: t1, max: t2 });
+        }
+      }
+    }
+    setBrush(null); // Reset brush state
+  };
 
   // Gridlines & labels
   const yTicks = yDomain ? [0, 20, 40, 60, 80, 100] : [];
@@ -181,6 +243,8 @@ export default function TimeSeriesChart({
         className="block text-neutral-500"
         onMouseMove={handleMove}
         onMouseLeave={handleLeave}
+        onMouseDown={handleMouseDown}
+        onMouseUp={handleMouseUp}
       >
         <defs>
           {metrics.map((m) => (
@@ -202,6 +266,17 @@ export default function TimeSeriesChart({
           height={innerHeight}
           fill="url(#grid-dots)"
         />
+
+        {/* Brush selection */}
+        {isBrushing && (
+          <rect
+            x={Math.min(brush.start, brush.end)}
+            y={margin.top}
+            width={Math.abs(brush.end - brush.start)}
+            height={innerHeight}
+            className="fill-blue-500 opacity-20"
+          />
+        )}
 
         {/* Axes */}
         <line
@@ -255,10 +330,12 @@ export default function TimeSeriesChart({
           <g key={metric.key} className={metric.color}>
             {points.length > 1 && (
               <path
-                d={`${path} L ${points[points.length - 1][0]} ${height - margin.bottom} L ${points[0][0]} ${height - margin.bottom} Z`}
+                d={`${path} L ${points[points.length - 1][0]} ${height - margin.bottom} L ${points[0][0]
+                  } ${height - margin.bottom} Z`}
                 fill={`url(#area-${metric.key})`}
               />
             )}
+
             {points.length > 0 && (
               <path
                 d={path}
@@ -269,6 +346,18 @@ export default function TimeSeriesChart({
                 vectorEffect="non-scaling-stroke"
               />
             )}
+
+            {/* Always show a dot when there's exactly one point */}
+            {points.length === 1 && (
+              <circle
+                cx={points[0][0]}
+                cy={points[0][1]}
+                r="4"
+                fill="currentColor"
+              />
+            )}
+
+            {/* Extra hover dot on top when hovering */}
             {hoverD && Number.isFinite(hoverD[metric.key]) && (
               <circle
                 cx={hoverX}
@@ -317,9 +406,12 @@ export default function TimeSeriesChart({
           width={innerWidth}
           height={innerHeight}
           fill="transparent"
+          className={onTimeRangeSelect ? 'cursor-crosshair' : ''}
           pointerEvents="all"
           onMouseMove={handleMove}
           onMouseLeave={handleLeave}
+          onMouseDown={handleMouseDown}
+          onMouseUp={handleMouseUp}
         />
       </svg>
 

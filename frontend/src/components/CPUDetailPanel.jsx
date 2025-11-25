@@ -1,5 +1,13 @@
 import React from 'react';
 
+/**
+ * CPUDetailPanel Component
+ * 
+ * Displays detailed CPU usage information including:
+ * - Overall system efficiency.
+ * - Per-CPU usage bars (System vs User/Tree).
+ * - Color-coded indicators for efficiency levels.
+ */
 export default function CPUDetailPanel({
   systemPercpuPct,
   treePercpuPct,
@@ -11,6 +19,7 @@ export default function CPUDetailPanel({
   const efficiencyPercentage = (systemCpuEfficiency / (totalCpus * 100)) * 100;
 
   // Determine color based on efficiency
+  /** Returns a text color class based on efficiency percentage (Green > Yellow > Red). */
   const getEfficiencyColor = (value) => {
     if (value >= 70) return 'text-green-600 dark:text-green-400';
     if (value >= 30) return 'text-yellow-600 dark:text-yellow-400';
@@ -18,6 +27,7 @@ export default function CPUDetailPanel({
   };
 
   // Get bar color based on CPU usage
+  /** Returns a background color class for the usage bar. */
   const getBarColor = (value) => {
     if (value >= 70) return 'bg-green-600 dark:bg-green-500';
     if (value >= 30) return 'bg-yellow-500 dark:bg-yellow-400';

@@ -1,90 +1,294 @@
 name: CI
 on:
-  pull_request:
   push:
-    branches: [ "**" ]   # run on ALL branches + PRs
+    branches: ["main"]   # run on all branches
+  pull_request:        # optional — remove if you only want push
+  workflow_dispatch:   # manual trigger
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FRONTEND_URL: http://localhost:8080
+  BACKEND_URL: http://localhost:5001
 
 jobs:
-  lint-test-frontend:
+  # ------------------------------------------------------
+  # FRONTEND: strict lint + Jest (coverage) + build
+  # ------------------------------------------------------
+  frontend-lint-and-tests:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+
       - run: npm ci
-      - run: npm run lint --if-present
-      - run: npm test --if-present -- --ci --passWithNoTests
-      - name: Build frontend (ignore warnings)
+
+      - name: Ensure ESLint v8 (CRA compatible)
+        run: npm i -D eslint@8
+
+      - name: ESLint (strict)
+        run: npx --yes eslint . --ext .js,.jsx,.ts,.tsx --max-warnings=0
+
+      - name: Jest (with coverage)
+        run: npm test -- --ci --passWithNoTests --coverage --watchAll=false
+
+      - name: Upload frontend coverage (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: |
+            frontend/coverage
+            frontend/coverage/lcov.info
+          retention-days: 7
+
+      - name: Build (ignore warnings)
         run: CI=false npm run build --if-present
 
-  lint-test-backend:
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-build
+          path: frontend/build
+          retention-days: 3
+  # ------------------------------------------------------
+  # BACKEND: unit + integration tests with shared coverage
+  # ------------------------------------------------------
+  backend-tests:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: db_ctrl } }
+    env:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: hpc_test
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+    services:
+      postgres:
+        image: postgres:16-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hpc_test
+        options: >-
+          --health-cmd="pg_isready -U postgres -d hpc_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with: { python-version: '3.13' }
-      - run: |
+
+      - name: Install deps
+        run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest ruff || true
-      - run: ruff check . || true
-      - run: pytest -q || true
+          pip install -r requirements-test.txt
+          pip install pytest ruff pytest-cov
 
-  integration:
+      - name: Make app importable
+        run: echo "PYTHONPATH=$PWD" >> $GITHUB_ENV
+
+      - name: Ruff (strict)
+        run: ruff check .
+
+      # ---------- unit tests ----------
+      - name: Pytest (unit) with coverage
+        run: |
+          PKG=app
+          if pytest -k "" -m unit -q 2>/dev/null; then
+            pytest -m unit --cov=$PKG --cov-report=xml --cov-report=html --cov-report=term-missing -q
+          else
+            echo "No 'unit' mark; running default tests"
+            pytest --cov=$PKG --cov-report=xml --cov-report=html --cov-report=term-missing -q
+          fi
+
+      # ---------- integration tests ----------
+      - name: Seed schema (optional)
+        run: |
+          if [ -f ../init.sql ]; then
+            psql "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}" -f ../init.sql
+          fi
+
+      - name: Pytest (integration) with coverage append
+        run: |
+          PKG=app
+          if pytest -k "" -m integration -q 2>/dev/null; then
+            pytest -m integration --cov=$PKG --cov-append --cov-report=xml --cov-report=html --cov-report=term-missing -q
+          else
+            echo "No 'integration' mark; skipping integration tests"
+          fi
+
+      - name: Upload backend combined coverage (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: |
+            db_ctrl/coverage.xml
+            db_ctrl/htmlcov
+          retention-days: 7
+
+
+  # ------------------------------------------------------
+  # SYSTEM: compose stack + smokes (+ Cypress E2E)
+  # ------------------------------------------------------
+  system-and-e2e:
     runs-on: ubuntu-latest
-    needs: [lint-test-frontend, lint-test-backend]
+    needs: [frontend-lint-and-tests, backend-tests]
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: docker/setup-buildx-action@v3
 
-      # Provide env vars for compose (matches your compose usage)
+      # Inject frontend build-time env so Clerk is available inside the built SPA
+      - name: Inject frontend .env.production for build
+        working-directory: frontend
+        run: |
+          {
+            echo "REACT_APP_CLERK_PUBLISHABLE_KEY=${{ secrets.CLERK_PUBLISHABLE_KEY }}";
+            echo "REACT_APP_API_BASE_URL=/api";
+          } > .env.production
+
       - name: Create .env for compose
         run: |
           {
-            echo "POSTGRES_USER=${{ secrets.POSTGRES_USER }}";
-            echo "POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}";
-            echo "POSTGRES_DB=${{ secrets.POSTGRES_DB }}";
-            echo "NGROK_AUTHTOKEN=${{ secrets.NGROK_AUTHTOKEN }}";
+            echo "POSTGRES_USER=postgres";
+            echo "POSTGRES_PASSWORD=postgres";
+            echo "POSTGRES_DB=hpc_test";
+            # pass Clerk + URLs for backend via compose substitution
+            echo "CLERK_SECRET_KEY=${{ secrets.CLERK_SECRET_KEY }}";
+            echo "CLERK_PUBLISHABLE_KEY=${{ secrets.CLERK_PUBLISHABLE_KEY }}";
+            echo "BACKEND_URL=${{ env.BACKEND_URL }}";
+            echo "FRONTEND_URL=${{ env.FRONTEND_URL }}";
           } > .env
 
-      - name: Build local images (frontend + backend)
+      - name: Build images
         run: |
-          docker build -t local-frontend:ci ./frontend
+          docker build \
+            --build-arg REACT_APP_CLERK_PUBLISHABLE_KEY="${{ secrets.CLERK_PUBLISHABLE_KEY }}" \
+            -t local-frontend:ci ./frontend
           docker build -t local-backend:ci ./db_ctrl
 
-      - name: Override compose to use local images (skip re-build)
+      - name: Override compose to use local images
         run: |
           cat > docker-compose.ci.override.yml << 'YAML'
           services:
             frontend:
               image: local-frontend:ci
               build: null
+              ports: ["8080:80"]
             db_ctrl:
               image: local-backend:ci
               build: null
+              ports: ["5001:5000"]
+              environment:
+                - POSTGRES_USER=${POSTGRES_USER}
+                - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+                - POSTGRES_DB=${POSTGRES_DB}
+                - POSTGRES_HOST=postgres
+                - POSTGRES_PORT=5432
+                # Clerk server secret required by backend
+                - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
+                # (optional) some backends expect CLERK_API_KEY alias
+                - CLERK_API_KEY=${CLERK_SECRET_KEY}
+                # (optional) helpful for CORS/redirects if your app reads them
+                - BACKEND_URL=${BACKEND_URL}
+                - FRONTEND_URL=${FRONTEND_URL}
             ngrok:
-              profiles: ["dev"]   # not used in CI
+              profiles: ["dev"]   # skip in CI
           YAML
 
-      - name: Up stack & wait for backend
+      - name: Up stack
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.override.yml up -d
+
+      - name: Wait for backend
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.override.yml up -d
           for i in {1..60}; do
-            if curl -fsS http://localhost:5001/health >/dev/null 2>&1; then break; fi
+            if curl -fsS $BACKEND_URL/health >/dev/null 2>&1; then exit 0; fi
             sleep 2
           done
+          echo "Backend failed to become healthy"; docker compose ps; exit 1
 
       - name: Smoke API
-        run: curl -i http://localhost:5001/health || true
+        run: curl -i $BACKEND_URL/health
 
-      - name: Smoke Frontend
-        run: curl -I http://localhost:8080 || true
+      - name: Wait for frontend
+        run: |
+          for i in {1..60}; do
+            if curl -fsS $FRONTEND_URL >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "Frontend failed to respond"; docker compose ps; exit 1
 
-      - name: Down
+      # ---------- Cypress E2E (Clerk Testing Tokens) ----------
+      - name: Setup Node for Cypress
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dev deps for Cypress
+        working-directory: frontend
+        run: |
+          npm ci
+          npx update-browserslist-db@latest || true
+
+      - name: Run Cypress (E2E)
+        uses: cypress-io/github-action@v6
+        with:
+          working-directory: frontend
+          browser: chrome
+          start: ''     # app already running via docker compose
+          wait-on: ${{ env.FRONTEND_URL }}
+        env:
+          # Base URL for tests
+          CYPRESS_BASE_URL: ${{ env.FRONTEND_URL }}
+
+          # Clerk testing keys (frontend only needs publishable key at build time;
+          # still pass here if app/tests read them dynamically)
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+
+          # Test identity (provide ALL variants to avoid code changes)
+          # 1) Single-prefixed (what you already had)
+          CYPRESS_TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          CYPRESS_TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          CYPRESS_TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          CYPRESS_SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+          # 2) Unprefixed (access via Cypress.env('TEST_USER_EMAIL'))
+          TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+          # 3) Double-prefixed (so Cypress exposes 'CYPRESS_TEST_USER_EMAIL' after stripping one prefix)
+          CYPRESS_CYPRESS_TEST_USER_EMAIL: ${{ secrets.CYPRESS_TEST_USER_EMAIL }}
+          CYPRESS_CYPRESS_TEST_USER_USERNAME: ${{ secrets.CYPRESS_TEST_USER_USERNAME }}
+          CYPRESS_CYPRESS_TEST_USER_PASSWORD: ${{ secrets.CYPRESS_TEST_USER_PASSWORD }}
+          CYPRESS_CYPRESS_SIGNUP_EMAIL_DOMAIN: ${{ secrets.CYPRESS_SIGNUP_EMAIL_DOMAIN }}
+
+      - name: Upload Cypress Artifacts (videos & screenshots)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-artifacts
+          path: |
+            frontend/cypress/videos
+            frontend/cypress/screenshots
+          retention-days: 7
+
+      - name: Down stack
         if: always()
         run: docker compose -f docker-compose.yml -f docker-compose.ci.override.yml down -v

@@ -4,6 +4,13 @@
 import React from "react";
 import { postJobsBulkFile } from "./api";
 
+/**
+ * UploadFileModal Component
+ * 
+ * @deprecated This component is largely superseded by SubmitJobModal but kept for reference.
+ * 
+ * A standalone modal for uploading job data files to the test table.
+ */
 export default function UploadFileModal({ isOpen, onClose, onSuccess }) {
   const [file, setFile] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
@@ -28,6 +35,9 @@ export default function UploadFileModal({ isOpen, onClose, onSuccess }) {
     setIsDragOver(false);
   };
 
+  /**
+   * Uploads the selected file to the test table.
+   */
   const handleUpload = async () => {
     setError("");
     if (!file) {

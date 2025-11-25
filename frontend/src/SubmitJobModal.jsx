@@ -2,6 +2,16 @@
 import React, { useState } from 'react';
 import { postJobsBulkFile, fetchJob } from './api';
 
+/**
+ * SubmitJobModal Component
+ * 
+ * A modal dialog for submitting new jobs via file upload.
+ * Features:
+ * - Drag-and-drop file upload zone.
+ * - Parses uploaded JSON/NDJSON files to extract job IDs.
+ * - Uploads job data to the backend.
+ * - Redirects to the job details page upon success.
+ */
 export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
   const [file, setFile] = useState(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -11,13 +21,19 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
   if (!isOpen) return null;
 
   // ---------- helpers ----------
+  /** Sets the file state when a user selects a file via the file picker. */
   const onPickFile = (e) => setFile(e.target.files?.[0] ?? null);
+  /** Handles file drop events, extracting the first file. */
   const onDrop = (e) => { e.preventDefault(); setIsDragOver(false); if (e.dataTransfer.files?.length) setFile(e.dataTransfer.files[0]); };
   const prevent = (e) => e.preventDefault();
   const onDragEnter = (e) => { e.preventDefault(); setIsDragOver(true); };
   const onDragLeave = (e) => { e.preventDefault(); setIsDragOver(false); };
 
   // ---------- FILE UPLOAD ----------
+  /**
+   * Reads the selected file, parses it as JSON/NDJSON, and uploads it to the backend.
+   * Also caches the job data in sessionStorage for immediate viewing.
+   */
   const handleFileUpload = async () => {
     setUploadError('');
     if (!file) return setUploadError('Please choose a file first.');
@@ -56,7 +72,7 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
         return;
       }
 
-      try { await fetchJob(jobIdFromFile); } catch {}
+      try { await fetchJob(jobIdFromFile); } catch { }
       onSuccess?.({ job_id: jobIdFromFile });
       window.location.href = `/job/${encodeURIComponent(jobIdFromFile)}`;
     } catch (e) {
@@ -93,7 +109,7 @@ export default function SubmitJobModal({ isOpen, onClose, onSuccess }) {
               className={`border-2 border-dashed rounded-xl p-8 text-center transition-all duration-200 ${isDragOver
                 ? "border-blue-500 bg-blue-100 dark:bg-blue-800/30"
                 : "border-blue-300 dark:border-blue-600 hover:border-blue-400 dark:hover:border-blue-500"
-              }`}
+                }`}
               onDrop={onDrop}
               onDragOver={prevent}
               onDragEnter={onDragEnter}
