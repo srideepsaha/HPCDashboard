@@ -22,12 +22,12 @@ Tip: You can fetch a token in the frontend and paste it into Swagger’s Authori
 ## Endpoints
 
 ### Health & Identity
-- **GET `/health`** — returns `{ "ok": true }`.
-- **GET `/whoami`** — returns `message`, `user_id`, `claims`, and `is_admin`. Auth required.
+- **GET `/health`** - returns `{ "ok": true }`.
+- **GET `/whoami`** - returns `message`, `user_id`, `claims`, and `is_admin`. Auth required.
 
 ### Server-Sent Events (live updates)
-- **GET `/jobs/{job_id}/stream`** — per-job live rows. Non-admins must own the job.
-- **GET `/jobs/stream`** — overview “cards” for new/updated jobs scoped to the signed-in user (admins receive all). Overview events may include annotations such as `event`, `exit_status`, `exit_reason`, and `su_actual` when present.
+- **GET `/jobs/{job_id}/stream`** - per-job live rows. Non-admins must own the job.
+- **GET `/jobs/stream`** - overview “cards” for new/updated jobs scoped to the signed-in user (admins receive all). Overview events may include annotations such as `event`, `exit_status`, `exit_reason`, and `su_actual` when present.
 
 ### Ingestion
 The **`/upload`** and **`/bulk`** endpoints share the same behavior: both accept NDJSON or a JSON array and write into `job_insert_buffer`.
@@ -38,35 +38,35 @@ Rules enforced by the backend:
 - After successful ingest, relevant changes are fanned out to SSE subscribers.
 
 Endpoints:
-- **POST `/ingest/buffer/upload`** — multipart file upload (reads text as UTF-8). Auth required.
-- **POST `/ingest/buffer/bulk`** — request body **must** be `text/plain` with NDJSON or a JSON array. Auth required.  
+- **POST `/ingest/buffer/upload`** - multipart file upload (reads text as UTF-8). Auth required.
+- **POST `/ingest/buffer/bulk`** - request body **must** be `text/plain` with NDJSON or a JSON array. Auth required.  
   Successful response: `{ "inserted": <count> }`. Example error codes include `400` (missing `job_start`) and `403` (scope violations).
 
 > **Note on SU units**: if the job-side script posts a final SU value (e.g., `su_actual`) after job completion, it is stored and surfaced in overview events so the UI can display it; it appears only when authoritative data is available at job end.
 
 ### Jobs (overview & details)
 
-- **GET `/jobs`** — paginated overview for the signed-in user (admins see all).  
+- **GET `/jobs`** - paginated overview for the signed-in user (admins see all).  
   **Filters**: `project`, `queue`, `status`.  
   **Sorting**: `sort_by=job_id|project|avg_cpu|booked_mem_gb|booked_walltime|job_status`, `sort_dir=asc|desc`.  
   **Pagination**: `page`, `page_size` (max 200).  
   Returns normalized overviews with per-job metrics suitable for dashboard cards and tables.
 
-- **GET `/jobs/{job_id}`** — job summary with basic aggregates.  
+- **GET `/jobs/{job_id}`** - job summary with basic aggregates.  
   If no detail rows exist yet (e.g., early in a run), the API falls back to an overview record with the same access rules.
 
-- **GET `/jobs/{job_id}/timeseries`** — timeseries for charts (CPU/memory/process counts).  
+- **GET `/jobs/{job_id}/timeseries`** - timeseries for charts (CPU/memory/process counts).  
   `system_cpu_efficiency` is returned as the **sum** of per-CPU percentages (0..100×ncpus); the UI divides by CPU count to compute an average. `allowed_cpus` is normalized for consistency.
 
-- **DELETE `/jobs/{job_id}`** — deletes a job and associated logs using a DB function.  
+- **DELETE `/jobs/{job_id}`** - deletes a job and associated logs using a DB function.  
   Non-admins may delete only their own jobs; admins can delete any job. Returns `404` when the job is not found or not owned.
 
 ### Dashboard Metrics & Notifications
-- **GET `/jobs/kpis`** — aggregated KPIs for the current user (admins see all).  
-- **GET `/jobs/metrics/cpu-efficiency`** — 7-day daily averages (Australia/Sydney timezone).  
-- **GET `/jobs/metrics/memory-utilization`** — 7-day daily averages (Australia/Sydney timezone).  
-- **GET `/jobs/notifications`** — recent notifications for the signed-in user.  
-- **POST `/jobs/notifications/mark-read`** — mark all notifications as read.
+- **GET `/jobs/kpis`** - aggregated KPIs for the current user (admins see all).  
+- **GET `/jobs/metrics/cpu-efficiency`** - 7-day daily averages (Australia/Sydney timezone).  
+- **GET `/jobs/metrics/memory-utilization`** - 7-day daily averages (Australia/Sydney timezone).  
+- **GET `/jobs/notifications`** - recent notifications for the signed-in user.  
+- **POST `/jobs/notifications/mark-read`** - mark all notifications as read.
 
 ---
 
