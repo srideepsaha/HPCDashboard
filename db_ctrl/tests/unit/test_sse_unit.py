@@ -130,7 +130,7 @@ async def test_broadcast_rows_sends_to_job_and_overview(monkeypatch):
     # Register an overview subscriber that matches the job user
     jobs._overview_subs.append({"q": q_overview, "user": "alice", "is_admin": False})
 
-    # Fake overview row for _broadcast_overview_card
+    # Fake overview row for broadcast_overview_card
     def fake_fetch_json_rows(table, where_sql="", params=(), order_sql=""):
         if table == "vw_job_overview":
             return [{
@@ -153,7 +153,7 @@ async def test_broadcast_rows_sends_to_job_and_overview(monkeypatch):
         "project": "p",
     }
 
-    await jobs._broadcast_rows([row])
+    await jobs.broadcast_rows([row])
 
     # Per-job queue should get the original row
     job_item = await q_job.get()
@@ -189,7 +189,7 @@ async def test_broadcast_overview_card_admin_receives_all(monkeypatch):
 
     monkeypatch.setattr(jobs, "fetch_json_rows", fake_fetch_json_rows, raising=True)
 
-    await jobs._broadcast_overview_card("job-b2", {"event": "job_start"})
+    await jobs.broadcast_overview_card("job-b2", {"event": "job_start"})
 
     card = await q_admin.get()
     assert card["job_id"] == "job-b2"

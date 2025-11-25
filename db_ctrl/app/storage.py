@@ -1,9 +1,9 @@
 from __future__ import annotations
+import os
 import psycopg2
 import json
 from psycopg2.extras import RealDictCursor
 from typing import List, Tuple, Any, Dict
-import os
 
 DB_CONFIG = {
     # Prefer explicit DB_* vars, then POSTGRES_* ones, then a sane default
@@ -16,10 +16,12 @@ DB_CONFIG = {
 
 
 def get_connection():
+    """Open a new psycopg2 connection using DB_CONFIG."""
     return psycopg2.connect(**DB_CONFIG)
 
 
 def insert_json_rows(table: str, rows: List[dict]) -> int:
+    """Insert a list of JSON records into a `{table}(data jsonb)` table. Returns no. of rows inserted."""
     conn = get_connection()
     cur = conn.cursor()
     try:
@@ -35,6 +37,7 @@ def insert_json_rows(table: str, rows: List[dict]) -> int:
 def fetch_json_rows(
     table: str, where_sql: str = "", params: List[Any] = (), order_sql: str = ""
 ) -> List[dict]:
+    """Select rows from a JSON view/table and return dict rows (RealDictCursor)."""
     conn = get_connection()
     cur = conn.cursor(cursor_factory=RealDictCursor)
     query = f"SELECT * FROM {table}"
@@ -64,6 +67,7 @@ def fetch_sql(query: str, params: Tuple[Any, ...] = ()) -> List[Dict[str, Any]]:
 
 
 def update_json_row(table: str, row_id: int, data: dict) -> bool:
+    """Update `{table}`.data by id; return True if a row was updated."""
     conn = get_connection()
     cur = conn.cursor()
     try:
@@ -78,6 +82,7 @@ def update_json_row(table: str, row_id: int, data: dict) -> bool:
 
 
 def delete_json_row(table: str, job_id: str) -> int:
+    """Call delete_job_data(job_id) and return the psycopg rowcount."""
     conn = get_connection()
     cur = conn.cursor()
     try:
@@ -90,6 +95,7 @@ def delete_json_row(table: str, job_id: str) -> int:
 
 
 def count_rows(table: str) -> int:
+    """Return COUNT(*) for a table."""
     conn = get_connection()
     cur = conn.cursor()
     try:
@@ -101,6 +107,7 @@ def count_rows(table: str) -> int:
 
 
 def execute_sql(query: str, params: tuple = ()):
+    """Execute a write/DDL statement and commit."""
     conn = get_connection()
     cur = conn.cursor()
     try:

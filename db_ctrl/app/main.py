@@ -1,12 +1,12 @@
-# App bootstrap: creates the FastAPI instance, adds CORS, and wires routers.
-
+# App bootstrap: creates the FastAPI instance, wires routers, CORS, and a periodic sweeper.
+import asyncio
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
-import asyncio
 from app.routers import jobs
-from app.auth import clerk_auth_guard, _is_admin, AuthCredentials  # <- updated import
+from app.auth import clerk_auth_guard
+from app.security.auth_utils import _is_admin, AuthCredentials
 from app.storage import execute_sql
 
 app = FastAPI(title="HPC Sprint 2 Backend", version="0.3.0")
@@ -20,11 +20,14 @@ app.add_middleware(
 )
 
 # --- Background sweeper for overdue jobs ---
-SWEEPER_INTERVAL_SECONDS = 10  # 10 minutes – tweak as you like
+SWEEPER_INTERVAL_SECONDS = 10  # 10 minutes; can be adjusted
 
 async def _sweeper_loop() -> None:
-    # small initial delay so DB is definitely up
-    await asyncio.sleep(10)
+    """
+    Background loop that periodically marks overdue jobs as 'incomplete'
+    by executing the Postgres function mark_overdue_jobs_incomplete().
+    """
+    await asyncio.sleep(10) # small initial delay so DB is definitely up
     while True:
         try:
             # Run the SQL function in a thread so we don't block the event loop
@@ -61,7 +64,7 @@ app.include_router(jobs.router)
 
 # --- Protected example endpoint ---
 @app.get("/whoami")
-async def whoami(credentials: AuthCredentials = Depends(clerk_auth_guard)):  # <- updated type
+async def whoami(credentials: AuthCredentials = Depends(clerk_auth_guard)):
     """Return decoded user info from the Clerk JWT."""
     decoded = credentials.decoded
     username = decoded.get("username")
